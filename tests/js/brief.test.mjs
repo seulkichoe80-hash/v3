@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { TEMPLATES, ETC_CHECKS, CATS, titleOf, parseReq, parseTime, composeLoc, buildBrief } from '../../web/brief.js';
+import { TEMPLATES, ETC_CHECKS, CATS, titleOf, parseReq, parseTime, composeLoc, buildBrief, routeFill } from '../../web/brief.js';
 
 const T = (id) => TEMPLATES.find((t) => t.id === id);
 test('양식 6종과 항목 구성이 첨부 양식과 같다', () => {
@@ -50,4 +50,14 @@ test('갈래·제목', () => {
 test('의료진 탑승 경로 줄', () => {
   const t = buildBrief({ tpl: T('ems'), values: { req: 'x' }, routes: ['아주대', '의정부성모병원'], etcChecks: ['P-73'] });
   assert.match(t, /- 경로 : 아주대\(의료진탑승\)-목적지-아주대\n- 경로 : 의정부성모병원\(의료진탑승\)-목적지-의정부성모병원\n- 기타 : P-73$/);
+});
+
+test('경로 가져오기: 칸마다 경유1·출발·목적지 우선순위로 대응', () => {
+  const A = { name: '경남항공대', lat: 35.1, lon: 128.7 }, V = { name: '현장', lat: 35.5, lon: 128.5 }, H = { name: '병원', lat: 35.2, lon: 129.0 };
+  const e = routeFill(T('ems'), [A, V, H]);
+  assert.equal(e.take.name, '현장'); assert.equal(e.give.name, '병원');
+  const noVia = routeFill(T('ems'), [A, H]); assert.equal(noVia.take.name, '경남항공대'); assert.equal(noVia.give.name, '병원');
+  const f = routeFill(T('fire'), [A, V, H]); assert.deepEqual(Object.keys(f), ['place']); assert.equal(f.place.name, '현장');
+  assert.equal(routeFill(T('mountain'), [A, H]).place.name, '병원');
+  assert.deepEqual(routeFill(T('ems'), [A, { name: '', lat: null, lon: null }]), { take: { name: '경남항공대', lat: 35.1, lon: 128.7 } });
 });

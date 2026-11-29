@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { limitsFor, gradeValue, worst, evaluate } from '../../web/judge.js';
+import { limitsFor, gradeValue, worst, evaluate, tafTimeline, briefLine } from '../../web/judge.js';
 import { splitNotams, parseNotam } from '../../web/notam.js';
 
 const config = JSON.parse(readFileSync(new URL('../../config.json', import.meta.url)));
@@ -302,4 +302,26 @@ test('지점 행 출처에 관측소까지 거리, 보고문에 조언용 문구
   const r = evaluate(base());
   assert.match(r.rows.find((x) => x.segment === '출발지' && x.item === '시정').source, /METAR .+ · \d+km 거리/);
   assert.match(r.reportText, /조언용 참고자료입니다\. 최종 결정은 출동 지휘 담당자\(항공 통제관\)와 조종사\(기장\)가 합니다/);
+});
+
+test('TAF 시간표: 비행 시간대 구간 표시, 기준 미달은 TEMPO=주의·BASE=제한', () => {
+  const taf = [{ icao: 'RKSS', name: '김포', lat: 37.5583, lon: 126.7906, groups: [
+    { type: 'BASE', from: '2026-11-08T00:00:00Z', to: '2026-11-08T05:00:00Z', visM: 9000, ceilFt: 4000 },
+    { type: 'BASE', from: '2026-11-08T05:00:00Z', to: '2026-11-08T12:00:00Z', visM: 9000, ceilFt: 4000 },
+    { type: 'TEMPO', from: '2026-11-08T05:00:00Z', to: '2026-11-08T08:00:00Z', visM: 2000, ceilFt: 800 },
+    { type: 'FM', from: '2026-11-08T08:30:00Z', to: '2026-11-09T00:00:00Z', visM: 1000, ceilFt: null },
+    { type: 'FM', from: '2026-11-08T12:00:00Z', to: '2026-11-09T00:00:00Z', visM: 500, ceilFt: null },
+    { type: 'FM', from: '2026-11-09T00:00:00Z', to: '2026-11-09T06:00:00Z', visM: null, ceilFt: null }] }];
+  const r = evaluate(base({ data: { ...base().data, taf } }));
+  const g = r.tafTable[0].groups;
+  assert.equal(r.tafTable[0].icao, 'RKSS');
+  assert.ok(g.find((x) => x.type === 'TEMPO').inFlight); assert.equal(g.find((x) => x.type === 'TEMPO').grade, 'YELLOW');
+  assert.equal(g.find((x) => x.type === 'FM' && x.visM === 1000).grade, 'RED'); assert.equal(g.find((x) => x.type === 'FM' && x.visM === 1000).inFlight, false);
+  assert.ok(!g.some((x) => x.visM === 500 || x.from === '2026-11-09T00:00:00Z'), '3시간 넘게 뒤인 구간은 제외');
+  assert.deepEqual(tafTimeline([], { visM: 3200, ceilFt: 1000 }, NOW, NOW), []);
+});
+test('판단 결과 한 줄', () => {
+  const r = evaluate(base({ notams: splitNotams(fx).map(parseNotam) }));
+  assert.match(briefLine(r), /^※ 판단\(조언용\): 기상 규정상 운항 가능 · [\d.]+NM \d+분\(도착 .+\) · 주의: .*D2840\/26/);
+  assert.doesNotMatch(briefLine(evaluate(base())), /주의:/);
 });

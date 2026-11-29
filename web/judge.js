@@ -105,6 +105,29 @@ function tafRows(tafs, limits, departUtc, arriveUtc) {
   });
 }
 
+// TAF 시간표: 비행 시간대(출발~도착+30분)와 겹치는 예보 구간을 기준값과 비교해 보여 준다.
+export function tafTimeline(tafs, limits, departUtc, arriveUtc) {
+  const t0 = departUtc.getTime(), t1 = arriveUtc.getTime() + 30 * 60e3;
+  const num = (v) => v !== null && v !== undefined;
+  return (tafs || []).map((t) => ({
+    name: t.name, icao: t.icao, issued: t.issued || null,
+    groups: (t.groups || []).filter((g) => new Date(g.to).getTime() > t0 - 30 * 60e3 && new Date(g.from).getTime() < t1 + 3 * 3600e3)
+      .map((g) => {
+        const below = (num(g.visM) && g.visM < limits.visM) || (num(g.ceilFt) && g.ceilFt < limits.ceilFt);
+        const known = num(g.visM) || num(g.ceilFt);
+        return { type: g.type, from: g.from, to: g.to, visM: g.visM ?? null, ceilFt: g.ceilFt ?? null,
+          grade: !known ? 'NA' : !below ? 'GREEN' : (g.type === 'TEMPO' || g.type === 'PROB' ? 'YELLOW' : 'RED'),
+          inFlight: new Date(g.to).getTime() > t0 && new Date(g.from).getTime() < t1 };
+      }),
+  }));
+}
+
+// 임무브리핑에 넣는 판단 결과 한 줄(조언용)
+export function briefLine(r) {
+  const cau = (r.cautions || []).map((x) => (x.item === 'NOTAM' ? x.value : x.item));
+  return `※ 판단(조언용): 기상 ${GRADE_TEXT[r.overall]} · ${r.distanceNm}NM ${r.durationMin}분(도착 ${fmtKst(r.arriveUtc)})${cau.length ? ' · 주의: ' + cau.join(', ') : ''}`;
+}
+
 const sidoKey = (s) => String(s || '').replace(/(특별자치도|특별자치시|특별시|광역시|도)$/, '');
 const sggKey = (s) => String(s || '').split(' ')[0].replace(/(시|군|구)$/, '');
 
@@ -298,7 +321,8 @@ export function evaluate(input) {
   const cautions = orows.filter((r) => r.grade !== 'GREEN');          // 공역·NOTAM 주의 목록(NA=확인 필요 포함)
   const opsLevel = cautions.some((r) => r.grade === 'RED' || r.grade === 'YELLOW') ? 'YELLOW' : cautions.length ? 'NA' : 'GREEN';
 
-  const result = { overall, overallNote, cautions, opsLevel, distanceKm: Math.round(distKm * 10) / 10, distanceNm: Math.round((distKm / KM_PER_NM) * 10) / 10,
+  const tafTable = tafTimeline(alongRoute(data.taf || [], pts, metarKm), limits, departUtc, arriveUtc);
+  const result = { overall, overallNote, cautions, opsLevel, tafTable, distanceKm: Math.round(distKm * 10) / 10, distanceNm: Math.round((distKm / KM_PER_NM) * 10) / 10,
     durationMin: Math.round(durationMin), arriveUtc, limits, rows, wind, notams: assessed, hasNA, legs, totalStayMin, points: pts, sun, sunNote };
   result.reportText = buildReport(result, input);
   return result;

@@ -5,8 +5,8 @@ import { routeOverSea } from './landmask.js';
 import { AREAS, AIRAC_NOTE } from './airspace.js';
 import { parseCoord, formatCoord, COORD_PLACEHOLDER } from './coords.js';
 import { splitNotams, parseNotam } from './notam.js';
-import { evaluate, GRADE_TEXT, dirText, SIGWX_TEXT } from './judge.js';
-import { TEMPLATES, ETC_CHECKS, ROUTE_HOSPS, CATS, titleOf, parseReq, parseTime, composeLoc, buildBrief } from './brief.js';
+import { evaluate, GRADE_TEXT, dirText, SIGWX_TEXT, briefLine } from './judge.js';
+import { TEMPLATES, ETC_CHECKS, ROUTE_HOSPS, CATS, titleOf, parseReq, parseTime, composeLoc, buildBrief, routeFill } from './brief.js';
 import { criteriaTable, art22Items } from './rules.js';
 
 const $ = (id) => document.getElementById(id);
@@ -799,6 +799,10 @@ function render(r, ctx) {
     + (offRoute.length ? `<details class="faroff"><summary>경로와 무관한 NOTAM ${offRoute.length}건 (보기)</summary>${offRoute.map(card).join('')}</details>` : '')
     + (out ? `<p class="hint">확인 대상 아님(D 시리즈 외) ${out}건</p>` : '');
 
+  const tg = { RED: '제한', YELLOW: '주의', GREEN: '충족', NA: '-' };
+  $('taf-timeline').innerHTML = (r.tafTable || []).length ? r.tafTable.map((t) => `<div class="taf-st"><b>TAF ${esc(t.name)}(${esc(t.icao)})</b>${t.issued ? ` <small>발표 ${esc(kstStr(t.issued, true))}</small>` : ''}
+    <table class="taf-tab"><thead><tr><th>구분</th><th>시간(KST)</th><th>시정</th><th>운고</th><th>기준 비교</th></tr></thead><tbody>${(t.groups || []).map((g) => `<tr class="${g.grade}${g.inFlight ? ' fly' : ''}"><td>${esc(g.type)}</td><td>${esc(kstStr(g.from, true))} ~ ${esc(kstStr(g.to, true))}${g.inFlight ? ' <em>비행</em>' : ''}</td><td>${g.visM ?? '-'}${g.visM != null ? 'm' : ''}</td><td>${g.ceilFt ?? '-'}${g.ceilFt != null ? 'ft' : ''}</td><td><span class="badge ${g.grade}">${tg[g.grade]}</span></td></tr>`).join('')}</tbody></table></div>`).join('')
+    : '<p class="hint">경로 주변 TAF 공항이 없거나 예보를 받지 못했습니다 — 예보 직접 확인</p>';
   $('report-text').value = r.reportText;
   const g22 = art22Items({ isNight: ctx.isNight, isSea: ctx.isSea });
   $('art22').innerHTML = g22.length ? `<details open class="a22"><summary>제22조 특수조건 확인 <small>(규정 원문 · 판정에는 반영되지 않음)</small></summary>`
@@ -898,6 +902,7 @@ function showSheet(n) {
   n = String(n);
   document.querySelectorAll('.sheet-tab').forEach((b) => { const on = b.dataset.sheet === n; b.classList.toggle('on', on); b.setAttribute('aria-selected', on ? 'true' : 'false'); });
   document.querySelectorAll('.sheet').forEach((d) => { d.hidden = d.id !== 'sheet-' + n; });
+  if (n === '4' && state.briefSync) state.briefSync();
   const rb = $('runbar'); if (rb) rb.hidden = n === '4';          // 임무브리핑에는 판단 실행 줄이 필요 없음
   try { sessionStorage.setItem(SHEET_KEY, n); } catch { /* 저장 불가여도 동작 */ }
 }
@@ -1184,7 +1189,7 @@ function setupBrief() {
   const saved = {};                                           // 새로고침하면 다른 입력처럼 초기화(저장하지 않음)
   try { localStorage.removeItem(BR_KEY); } catch { /* 무시 */ }
   const find = (kind) => { for (const [ci, c] of CATS.entries()) for (const [n, id] of c.items) if (n === kind) return { ci, kind: n, tpl: TEMPLATES.find((t) => t.id === id) }; return null; };
-  const br = { ...(find(saved.kind) || find('산불')), values: {}, etc: new Set(), routes: new Set(), etcText: '', custom: false, places: {} };
+  const br = { ...(find(saved.kind) || find('산불')), values: {}, etc: new Set(), routes: new Set(), etcText: '', custom: false, places: {}, useResult: false };
   $('br-unit').value = saved.unit || '';
   $('br-fmt').value = ['dd', 'ddm', 'dms'].includes(saved.fmt) ? saved.fmt : (fmtNow() || 'dd');
   const save = () => {};
@@ -1192,12 +1197,25 @@ function setupBrief() {
   const refresh = () => {                                     // 전송문을 다시 만든다(직접 고친 뒤에는 덮어쓰지 않음)
     $('br-title-show').textContent = title();
     if (br.custom) return;
-    $('br-out').value = buildBrief({ tpl: br.tpl, unit: $('br-unit').value, title: title(), values: br.values, etcChecks: [...br.etc], etcText: br.etcText, routes: [...br.routes] });
+    $('br-out').value = buildBrief({ tpl: br.tpl, unit: $('br-unit').value, title: title(), values: br.values, etcChecks: [...br.etc], etcText: br.etcText, routes: [...br.routes], resultLine: br.useResult && state.last ? briefLine(state.last.result) : '' });
   };
   const drawTypes = () => {
     $('br-cats').innerHTML = CATS.map((c, i) => `<button type="button" class="chip${i === br.ci ? ' on' : ''}" data-c="${i}" aria-expanded="${i === br.ci}">${esc(c.name)} ${i === br.ci ? '▾' : '▸'}</button>`).join('');
     $('br-types').innerHTML = CATS[br.ci].items.map(([n]) => `<button type="button" class="chip${n === br.kind ? ' on' : ''}" data-t="${esc(n)}">${esc(n)}</button>`).join('');
   };
+  const BRIEFS_KEY = 'heliwx.briefs';
+  const recent = () => { const l = store.get(BRIEFS_KEY, []); return Array.isArray(l) ? l.filter((x) => x && typeof x.text === 'string').slice(0, 5) : []; };
+  const drawRecent = () => {                                   // 최근 복사한 전송문 5건(이 브라우저에만 보관)
+    const l = recent(), el = $('br-recent'); el.hidden = !l.length;
+    el.innerHTML = l.length ? `<b>최근 보낸 브리핑</b> <button type="button" class="mini" id="br-recent-clear">지우기</button><ul>${l.map((x, i) => `<li><button type="button" data-ri="${i}"><small>${esc(kstStr(x.t, true))}</small> ${esc(x.text.split('\n')[0])}</button></li>`).join('')}</ul>` : '';
+  };
+  const syncResult = () => {                                   // 판단을 실행한 뒤에만 [판단 결과 넣기] 사용 가능
+    const has = !!(state.last && state.last.result);
+    $('br-result').disabled = !has; $('br-result').title = has ? '' : '먼저 ①에서 [판단 실행]을 하세요';
+    if (!has && br.useResult) { br.useResult = false; $('br-result').checked = false; }
+    if (has && br.useResult) { br.custom = false; refresh(); }
+  };
+  state.briefSync = syncResult;
   const build = () => {
     drawTypes(); br.values = {}; br.etc = new Set(); br.routes = new Set(); br.etcText = ''; br.custom = false; br.places = {};
     $('br-fields').innerHTML = br.tpl.fields.map((f) => `<div class="br-row"><label class="br-lab"><input type="checkbox" data-clr="${f.k}" title="이 칸 지우기" aria-label="${esc(f.label)} 지우기"> ${esc(f.label)}</label><div class="br-in">`
@@ -1245,7 +1263,7 @@ function setupBrief() {
     $('br-etc').querySelectorAll('input[data-etc]').forEach((c) => c.addEventListener('change', () => { c.checked ? br.etc.add(c.dataset.etc) : br.etc.delete(c.dataset.etc); br.custom = false; refresh(); }));
     $('br-etc').querySelectorAll('input[data-route]').forEach((c) => c.addEventListener('change', () => { c.checked ? br.routes.add(c.dataset.route) : br.routes.delete(c.dataset.route); br.custom = false; refresh(); }));
     $('br-etc-text').addEventListener('input', (e) => { br.etcText = e.target.value; br.custom = false; refresh(); });
-    refresh(); save();
+    refresh(); save(); syncResult();
   };
   $('br-cats').addEventListener('click', (e) => { const b = e.target.closest('[data-c]'); if (!b) return; br.ci = +b.dataset.c; drawTypes(); });
   $('br-types').addEventListener('click', (e) => { const b = e.target.closest('[data-t]'); if (!b) return; Object.assign(br, find(b.dataset.t)); build(); });
@@ -1256,7 +1274,27 @@ function setupBrief() {
     br.custom = false; refresh(); save();
   });
   $('br-out').addEventListener('input', () => { br.custom = true; });
-  $('br-copy').addEventListener('click', async () => { await copyText($('br-out').value); logUsage({ time: new Date().toISOString(), from: '임무브리핑', to: br.kind, via: $('br-region').value.trim(), distanceKm: null, overall: '' }); $('br-msg').textContent = '복사했습니다 — 메신저에 붙여넣으세요'; setTimeout(() => { $('br-msg').textContent = ''; }, 3000); });
+  $('br-copy').addEventListener('click', async () => { await copyText($('br-out').value); { const t = $('br-out').value, l = recent().filter((x) => x.text !== t); store.set(BRIEFS_KEY, [{ t: new Date().toISOString(), text: t }, ...l].slice(0, 5)); drawRecent(); }
+    logUsage({ time: new Date().toISOString(), from: '임무브리핑', to: br.kind, via: $('br-region').value.trim(), distanceKm: null, overall: '' }); $('br-msg').textContent = '복사했습니다 — 메신저에 붙여넣으세요'; setTimeout(() => { $('br-msg').textContent = ''; }, 3000); });
   $('br-reset').addEventListener('click', () => { $('br-region').value = ''; build(); });
-  build();
+  $('br-result').addEventListener('change', (e) => { br.useResult = e.target.checked; br.custom = false; refresh(); });
+  $('br-route').addEventListener('click', () => {              // ①의 출발·경유1·목적지를 칸마다 대응시켜 채움
+    const fill = routeFill(br.tpl, state.points);
+    const keys = Object.keys(fill);
+    $('br-act-msg').textContent = keys.length ? `${keys.length}칸을 채웠습니다` : (br.tpl.fields.some((f) => f.src) ? '①에 좌표가 있는 지점이 없습니다' : '이 양식에는 가져올 장소 칸이 없습니다');
+    setTimeout(() => { $('br-act-msg').textContent = ''; }, 3500);
+    for (const k of keys) {
+      const p = fill[k], inp = $('br-fields').querySelector(`input[data-k="${k}"]`); if (!inp) continue;
+      br.places[k] = { ...p, addr: '' }; inp.value = composeLoc(br.places[k], $('br-fmt').value); br.values[k] = inp.value;
+    }
+    br.custom = false; refresh();
+  });
+  $('br-recent').addEventListener('click', (e) => {
+    if (e.target.closest('#br-recent-clear')) { store.set(BRIEFS_KEY, []); drawRecent(); return; }
+    const b = e.target.closest('[data-ri]'); if (!b) return;
+    const it = recent()[+b.dataset.ri]; if (!it) return;
+    $('br-out').value = it.text; br.custom = true;               // 불러온 전송문은 그대로 두고 필요하면 직접 고친다
+    $('br-msg').textContent = '최근 브리핑을 불러왔습니다 — 고쳐서 [복사]하세요'; setTimeout(() => { $('br-msg').textContent = ''; }, 3000);
+  });
+  build(); drawRecent();
 }

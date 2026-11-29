@@ -44,4 +44,27 @@ await page.fill('input[data-ck="place"]', 'abc'); await page.press('input[data-c
 await page.reload(); await page.waitForSelector('#map-off:not([hidden])'); await page.click('#sheet-tab-4');
 if ((await page.inputValue('#br-unit')) !== '' || (await page.inputValue('#br-region')) !== '') fail('새로고침하면 초기화되어야 함');
 await page.click('#sheet-tab-1'); if (!(await page.isVisible('#run'))) fail('①에서 판단 실행 보여야 함');
+// ①경로 가져오기 · 판단 결과 한 줄 · 최근 브리핑 · TAF 시간표
+await page.click('#sheet-tab-1');
+await page.fill('#pt-from-coord', '37.5583, 126.7906'); await page.dispatchEvent('#pt-from-coord', 'change');
+await page.fill('#pt-to-coord', '37.5547, 126.9707'); await page.dispatchEvent('#pt-to-coord', 'change');
+await page.click('#sheet-tab-4'); await page.click('#br-cats .chip[data-c="2"]'); await page.click('#br-types .chip[data-t="환자이송"]');
+if (!(await page.isDisabled('#br-result'))) fail('판단 전에는 [판단 결과 넣기]가 비활성이어야 함');
+await page.click('#br-route');
+if (!/\(37\.5/.test(await page.inputValue('input[data-k="give"]')) || !/\(37\.5583/.test(await page.inputValue('input[data-k="take"]'))) fail('경로 가져오기: ' + await page.inputValue('input[data-k="take"]') + ' | ' + await page.inputValue('input[data-k="give"]'));
+await page.click('#sheet-tab-1'); await page.click('#run'); await page.waitForSelector('#taf-timeline .taf-st, #taf-timeline .hint', { timeout: 15000 });
+if (!(await page.locator('#taf-timeline table').count())) fail('TAF 시간표 없음: ' + await page.textContent('#taf-timeline'));
+// 모의 TAF는 고정 날짜라, 표의 첫 구간 날짜로 출발시각을 맞춰 다시 실행하면 비행 시간대 구간이 강조되어야 함
+const first = (await page.locator('#taf-timeline .taf-st small').first().textContent()).match(/(\d+)\/(\d+) (\d+):(\d+)/);
+const yy = new Date().getFullYear(), p2 = (n) => String(n).padStart(2, '0');
+await page.fill('#depart', `${yy}-${p2(first[1])}-${p2(first[2])}T${p2(Math.min(22, +first[3] + 2))}:00`); await page.click('#run');
+await page.waitForFunction(() => document.querySelector('#taf-timeline tr.fly'), null, { timeout: 15000 }).catch(async () => fail('TAF 시간표에 비행 시간대 구간 강조가 없음: ' + await page.textContent('#taf-timeline')));
+await page.click('#sheet-tab-4');
+if (await page.isDisabled('#br-result')) fail('판단 후에는 [판단 결과 넣기] 활성');
+await page.check('#br-result'); out = await page.inputValue('#br-out'); if (!/※ 판단\(조언용\): 기상 .+NM \d+분/.test(out)) fail('판단 결과 한 줄: ' + out);
+await page.click('#br-copy'); await page.waitForSelector('#br-recent:not([hidden]) li');
+await page.reload(); await page.waitForSelector('#map-off:not([hidden])'); await page.click('#sheet-tab-4');
+if (!(await page.locator('#br-recent li').count())) fail('최근 브리핑이 새로고침 뒤에도 보여야 함');
+await page.click('#br-recent li button'); if (!/판단\(조언용\)/.test(await page.inputValue('#br-out'))) fail('최근 브리핑 불러오기');
+await page.click('#br-recent-clear'); if (await page.isVisible('#br-recent')) fail('지우기 뒤 목록이 숨겨져야 함');
 console.log('PASS brief'); await browser.close(); srv.kill();
