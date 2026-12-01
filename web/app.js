@@ -1102,6 +1102,7 @@ function setMapType(kind) {
   if (!aerial) state.map.setMapTypeId(k.MapTypeId.ROADMAP);
   for (const [id, on] of [['mt-road', !aerial], ['mt-aerial', aerial]]) { $(id).classList.toggle('on', on); $(id).setAttribute('aria-pressed', on ? 'true' : 'false'); }
   $('mt-labels').hidden = !aerial;
+  { const cb = $('cctv-btn'); if (cb) { cb.hidden = aerial || !state.cctv; if (aerial && CCTV.on) cb.click(); } }   // 항공사진 화면에서는 CCTV 버튼을 숨기고 끔
   try { localStorage.setItem(MAPTYPE_KEY, kind); } catch { /* 저장 불가여도 동작 */ }
 }
 const LABELS_KEY = 'heliwx.aerialLabels';
