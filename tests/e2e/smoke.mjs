@@ -96,8 +96,8 @@ await page.waitForFunction(() => /저장됨/.test(document.querySelector('#notam
 page.once('dialog', (d) => d.accept()); await page.click('#notam-2-del');
 await page.waitForFunction(() => document.querySelector('#notam-2').value === '', null, { timeout: 5000 }).catch(() => fail('2번 삭제 안 됨'));
 await page.click('#notam-add'); if ((await page.locator('.nslot').count()) !== 4) fail('칸 추가 안 됨');
-if (!(await page.isVisible('#notam-3'))) fail('추가한 칸은 열려 있어야 함');
-await page.click('#notam-3-sum'); if (await page.isVisible('#notam-3')) fail('칸 닫기 안 됨');
+if (!(await page.isVisible('#notam-4'))) fail('추가한 칸은 열려 있어야 함');
+await page.click('#notam-4-sum'); if (await page.isVisible('#notam-4')) fail('칸 닫기 안 됨');
 await page.click('#notam-reload');
 await page.waitForFunction(() => /D2840/.test(document.querySelector('#notam-1').value) && document.querySelector('#notam-2').value === '', null, { timeout: 5000 }).catch(() => fail('새로고침 후 1번 유지/2번 삭제 상태 아님'));
 await page.click('#run');
