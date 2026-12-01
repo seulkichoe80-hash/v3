@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { TEMPLATES, ETC_CHECKS, CATS, titleOf, parseReq, parseTime, composeLoc, buildBrief, routeFill } from '../../web/brief.js';
+import { TEMPLATES, ETC_CHECKS, CATS, titleOf, parseReq, parseTime, composeLoc, buildBrief, routeFill, routeSend } from '../../web/brief.js';
 
 const T = (id) => TEMPLATES.find((t) => t.id === id);
 test('양식 6종과 항목 구성이 첨부 양식과 같다', () => {
@@ -60,4 +60,15 @@ test('경로 가져오기: 칸마다 경유1·출발·목적지 우선순위로 
   const f = routeFill(T('fire'), [A, V, H]); assert.deepEqual(Object.keys(f), ['place']); assert.equal(f.place.name, '현장');
   assert.equal(routeFill(T('mountain'), [A, H]).place.name, '병원');
   assert.deepEqual(routeFill(T('ems'), [A, { name: '', lat: null, lon: null }]), { take: { name: '경남항공대', lat: 35.1, lon: 128.7 } });
+});
+
+test('①로 보내기: 칸 → 출발·경유1·목적지 대응(좌표 있는 칸만, 항공대 출발지는 유지)', () => {
+  const P = (n, lat) => ({ name: n, lat, lon: 127, addr: '' });
+  const ems = routeSend(T('ems'), { take: P('현장', 37.1), give: P('병원', 37.2) });
+  assert.deepEqual(Object.keys(ems).sort(), ['to', 'via1']); assert.equal(ems.via1.name, '현장'); assert.equal(ems.to.name, '병원');
+  assert.deepEqual(Object.keys(routeSend(T('fire'), { place: P('산', 37.3), water: P('저수지', 37.4) })), ['via1']);
+  const sup = routeSend(T('support'), { board: P('항공대', 36), alight: P('현장', 37) }); assert.equal(sup.from.name, '항공대'); assert.equal(sup.to.name, '현장');
+  assert.deepEqual(routeSend(T('ems'), { take: { name: '글자만', lat: null, lon: null } }), {});
+  assert.equal(routeSend(T('ems'), { take: { name: '', addr: '경기 수원시', lat: 37, lon: 127 } }).via1.name, '경기 수원시');
+  assert.equal(routeSend(T('training'), { place: P('훈련장', 36.5) }).to.name, '훈련장');
 });

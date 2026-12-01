@@ -6,7 +6,7 @@ import { AREAS, AIRAC_NOTE } from './airspace.js';
 import { parseCoord, formatCoord, COORD_PLACEHOLDER } from './coords.js';
 import { splitNotams, parseNotam, memoLine } from './notam.js';
 import { evaluate, GRADE_TEXT, dirText, SIGWX_TEXT, briefLine } from './judge.js';
-import { TEMPLATES, ETC_CHECKS, ROUTE_HOSPS, CATS, titleOf, parseReq, parseTime, composeLoc, buildBrief, routeFill } from './brief.js';
+import { TEMPLATES, ETC_CHECKS, ROUTE_HOSPS, CATS, titleOf, parseReq, parseTime, composeLoc, buildBrief, routeFill, routeSend } from './brief.js';
 import { criteriaTable, art22Items } from './rules.js';
 
 const $ = (id) => document.getElementById(id);
@@ -1308,6 +1308,19 @@ function setupBrief() {
       br.places[k] = { ...p, addr: '' }; inp.value = composeLoc(br.places[k], $('br-fmt').value); br.values[k] = inp.value;
     }
     br.custom = false; refresh();
+  });
+  $('br-send').addEventListener('click', () => {                // ④에서 고른 장소 → ①의 출발·경유1·목적지
+    const send = routeSend(br.tpl, br.places), keys = Object.keys(send);
+    const say = (t) => { $('br-act-msg').textContent = t; setTimeout(() => { $('br-act-msg').textContent = ''; }, 4000); };
+    if (!keys.length) { say(br.tpl.fields.some((f) => f.dst) ? '장소(검색·좌표)를 먼저 입력하세요 — 글자만 입력한 칸은 보낼 수 없습니다' : '이 양식에는 보낼 장소 칸이 없습니다'); return; }
+    const role = { from: '출발지', via1: '경유지 1', to: '목적지' };
+    const has = (k) => { const i = pointKeys().indexOf(k); return i >= 0 && Number.isFinite(state.points[i].lat); };
+    const over = keys.filter(has);
+    if (over.length && !confirm(`①에 이미 입력된 ${over.map((k) => role[k]).join(', ')}을(를) 덮어쓸까요?`)) return;
+    if (send.via1 && pointKeys().indexOf('via1') < 0) addVia();
+    for (const k of keys) setPointByKey(k, send[k]);
+    showSheet(1);
+    $('run-msg').textContent = `④에서 ${keys.map((k) => role[k]).join('·')}을(를) 보냈습니다 — 확인 후 [판단 실행]`;
   });
   $('br-recent').addEventListener('click', (e) => {
     if (e.target.closest('#br-recent-clear')) { store.set(BRIEFS_KEY, []); drawRecent(); return; }

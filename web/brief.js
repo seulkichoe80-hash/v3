@@ -6,7 +6,7 @@ const ETC = '기타';
 export const TEMPLATES = [
   { id: 'fire', group: '구조', name: '산불', title: '충북 충주 산불', fields: [
     REQ,
-    { k: 'place', label: '화재 장소(좌표)', ph: '주소 / 명칭(좌표)', type: 'place', src: ['via1', 'to'] },
+    { k: 'place', label: '화재 장소(좌표)', ph: '주소 / 명칭(좌표)', type: 'place', src: ['via1', 'to'], dst: 'via1' },
     { k: 'water', label: '담수지 정보', ph: '명칭(좌표)', type: 'place' },
     { k: 'bucket', label: '밤비바켓 탈·부착 장소', ph: '명칭(좌표)', type: 'place' },
     { k: 'team', label: '현장 출동대', ph: '지휘팀(010-XXXX-XXXX)', type: 'text' },
@@ -21,8 +21,8 @@ export const TEMPLATES = [
   { id: 'mountain', group: '구조', name: '산악·수난·수색 등', title: '산악, 수난, 수색 등', fields: [
     REQ,
     { k: 'victim', label: '구조 대상자', ph: '나이(남/여), 부상정도', type: 'text' },
-    { k: 'place', label: '구조 장소(좌표)', ph: 'OO산, OO봉(좌표), 수색구역 요도(별첨)', type: 'place', src: ['via1', 'to'] },
-    { k: 'handover', label: '구조 후 인계', ph: '명칭(좌표)', type: 'place', src: ['to'] },
+    { k: 'place', label: '구조 장소(좌표)', ph: 'OO산, OO봉(좌표), 수색구역 요도(별첨)', type: 'place', src: ['via1', 'to'], dst: 'via1' },
+    { k: 'handover', label: '구조 후 인계', ph: '명칭(좌표)', type: 'place', src: ['to'], dst: 'to' },
     { k: 'hospital', label: '이송병원', ph: 'OO병원', type: 'text' },
     { k: 'team', label: '현장 출동대', ph: '구조, 구급대(010-XXXX-XXXX)', type: 'text' },
   ] },
@@ -30,31 +30,31 @@ export const TEMPLATES = [
     REQ,
     { k: 'patient', label: '환자정보', ph: '나이(남/여), 증상', type: 'text' },
     { k: 'hospital', label: '이송병원', ph: 'OO병원', type: 'text' },
-    { k: 'take', label: '환자 인수', ph: '명칭(좌표)', type: 'place', src: ['via1', 'from'] },
-    { k: 'give', label: '환자 인계', ph: '명칭(좌표)', type: 'place', src: ['to'] },
+    { k: 'take', label: '환자 인수', ph: '명칭(좌표)', type: 'place', src: ['via1', 'from'], dst: 'via1' },
+    { k: 'give', label: '환자 인계', ph: '명칭(좌표)', type: 'place', src: ['to'], dst: 'to' },
     { k: 'team', label: '이송구급대', ph: 'OO구급(010-XXXX-XXXX)', type: 'text' },
   ] },
   { id: 'organ', group: '장기이송', name: '장기 이송', title: '장기 이송', fields: [
     { k: 'req', label: '국립장기조직혈액관리원(요청 시간)', ph: '예: 1120', type: 'time' },
     { k: 'organ', label: '이송장기', ph: '심장(적출 예상시간 MM:SS)', type: 'text' },
     { k: 'hosp', label: '요청병원/이송병원', ph: '명칭', type: 'text' },
-    { k: 'take', label: '장기인수', ph: '주소 / 명칭(좌표)', type: 'place', src: ['via1', 'from'] },
-    { k: 'give', label: '장기인계', ph: '주소 / 명칭(좌표)', type: 'place', src: ['to'] },
+    { k: 'take', label: '장기인수', ph: '주소 / 명칭(좌표)', type: 'place', src: ['via1', 'from'], dst: 'via1' },
+    { k: 'give', label: '장기인계', ph: '주소 / 명칭(좌표)', type: 'place', src: ['to'], dst: 'to' },
     { k: 'crew', label: '탑승인원/의료진연락처', ph: '0명 / 010-XXXX-XXXX', type: 'text' },
     { k: 'coord', label: '코디네이터', ph: 'OOO(010-XXXX-XXXX)', type: 'text' },
   ] },
   { id: 'support', group: '업무지원', name: '인원·구조견·장비 이송', title: '인원, 구조견, 장비 이송', fields: [
     REQ,
     { k: 'crew', label: '탑승자', ph: 'OOO등 O명, 장비 O대', type: 'text' },
-    { k: 'board', label: '탑승 장소', ph: '주소 / 명칭(좌표)', type: 'place', src: ['via1', 'from'] },
-    { k: 'alight', label: '하기 장소', ph: '주소 / 명칭(좌표)', type: 'place', src: ['to'] },
+    { k: 'board', label: '탑승 장소', ph: '주소 / 명칭(좌표)', type: 'place', src: ['via1', 'from'], dst: 'from' },
+    { k: 'alight', label: '하기 장소', ph: '주소 / 명칭(좌표)', type: 'place', src: ['to'], dst: 'to' },
     { k: 'liaison', label: '현장연락관', ph: 'OOO(010-XXXX-XXXX)', type: 'text' },
   ] },
   { id: 'training', group: '훈련비행·정비이동', name: '훈련비행·정비이동', title: '훈련비행, 정비이동', fields: [
     { k: 'kind', label: '훈련구분', ph: '임무유형별 훈련(구조, 구급 등)', type: 'text' },
     { k: 'time', label: '훈련시간', ph: 'HH:MM ~ HH:MM', type: 'text' },
     { k: 'crew', label: '훈련인원', ph: '기장 OOO등 O명', type: 'text' },
-    { k: 'place', label: '훈련장소', ph: '주소 / 명칭', type: 'place', src: ['to'] },
+    { k: 'place', label: '훈련장소', ph: '주소 / 명칭', type: 'place', src: ['to'], dst: 'to' },
     { k: 'plan', label: '비행계획 제출', ph: 'O / X', type: 'text' },
   ] },
 ];
@@ -124,6 +124,17 @@ export function routeFill(tpl, pts) {
     if (f.type !== 'place' || !f.src) continue;
     const p = f.src.map((s) => pick[s]).find(ok);
     if (p) out[f.k] = { name: String(p.name || '').trim(), lat: p.lat, lon: p.lon };
+  }
+  return out;
+}
+
+// ④에서 고른 장소를 ①의 지점으로 보낼 때의 대응: { from?, via1?, to? } (좌표가 있는 칸만). 항공대 출발지는 탑승 장소 양식 외에는 건드리지 않는다.
+export function routeSend(tpl, places) {
+  const out = {};
+  for (const f of tpl.fields) {
+    const p = f.dst && places && places[f.k];
+    if (!p || !Number.isFinite(p.lat) || !Number.isFinite(p.lon)) continue;
+    out[f.dst] = { name: String(p.name || p.addr || '현장 좌표').trim(), lat: p.lat, lon: p.lon };
   }
   return out;
 }

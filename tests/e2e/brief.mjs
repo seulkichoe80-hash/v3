@@ -67,4 +67,16 @@ await page.reload(); await page.waitForSelector('#map-off:not([hidden])'); await
 if (!(await page.locator('#br-recent li').count())) fail('최근 브리핑이 새로고침 뒤에도 보여야 함');
 await page.click('#br-recent li button'); if (!/판단\(조언용\)/.test(await page.inputValue('#br-out'))) fail('최근 브리핑 불러오기');
 await page.click('#br-recent-clear'); if (await page.isVisible('#br-recent')) fail('지우기 뒤 목록이 숨겨져야 함');
+// ④ → ①로 보내기: 인수=경유지1, 인계=목적지 (경유지 칸 자동 추가, 덮어쓰기 확인)
+await page.reload(); await page.waitForSelector('#map-off:not([hidden])'); await page.click('#sheet-tab-4');
+await page.click('#br-cats .chip[data-c="2"]'); await page.click('#br-types .chip[data-t="환자이송"]');
+await page.click('#br-send'); if (!/먼저 입력/.test(await page.textContent('#br-act-msg'))) fail('좌표 없으면 안내');
+await page.fill('input[data-ck="take"]', '37.3, 127.1'); await page.press('input[data-ck="take"]', 'Enter');
+await page.fill('input[data-ck="give"]', '37.28, 127.04'); await page.press('input[data-ck="give"]', 'Enter');
+await page.waitForFunction(() => /현장 좌표\(37\.28/.test(document.querySelector('input[data-k="give"]').value), null, { timeout: 4000 });
+await page.click('#br-send'); await page.waitForSelector('#sheet-1:not([hidden])');
+if (!/37\.3000/.test(await page.textContent('#pt-via1-loc')) || !/37\.2800/.test(await page.textContent('#pt-to-loc'))) fail('①로 보내기: ' + await page.textContent('#pt-via1-loc') + ' | ' + await page.textContent('#pt-to-loc'));
+if (/\(37\.3000/.test(await page.textContent('#pt-from-loc'))) fail('출발지는 바뀌면 안 됨');
+await page.click('#sheet-tab-4'); let asked = false; page.once('dialog', (d) => { asked = true; d.dismiss(); }); await page.click('#br-send');
+if (!asked) fail('이미 입력된 지점은 덮어쓰기 확인');
 console.log('PASS brief'); await browser.close(); srv.kill();
