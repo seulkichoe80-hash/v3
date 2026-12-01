@@ -4,7 +4,7 @@ import { compareTransport } from './transport.js';
 import { routeOverSea } from './landmask.js';
 import { AREAS, AIRAC_NOTE } from './airspace.js';
 import { parseCoord, formatCoord, COORD_PLACEHOLDER } from './coords.js';
-import { splitNotams, parseNotam } from './notam.js';
+import { splitNotams, parseNotam, memoLine } from './notam.js';
 import { evaluate, GRADE_TEXT, dirText, SIGWX_TEXT, briefLine } from './judge.js';
 import { MANUAL_KINDS, MANUAL_MARK, buildManualNotam, nextManualId } from './manual_notam.js';
 import { TEMPLATES, ETC_CHECKS, ROUTE_HOSPS, CATS, titleOf, parseReq, parseTime, composeLoc, buildBrief, routeFill } from './brief.js';
@@ -475,7 +475,7 @@ function slotSummary(text) {
   const expired = ok.every((n) => !n.endPerm && n.end && n.end < now);
   const n = ok[0];
   const until = n.endPerm ? 'PERM' : n.end ? kstStr(n.end, true) + '까지' : '';
-  const man = n.raw.includes(MANUAL_MARK) ? '✍ ' : '';
+  const man = (n.raw.includes(MANUAL_MARK) ? '✍ ' : '') + ((n.memos || []).length ? '📝 ' : '');
   return { t: `${man}${n.id} ${n.qcodeText || ''} · ${until}${ok.length > 1 ? ` 외 ${ok.length - 1}건` : ''}${expired ? ' · 만료(삭제 권장)' : ''}`, cls: expired ? 'exp' : '' };
 }
 
@@ -485,6 +485,9 @@ function renderSlots() {
     html.push(`<details class="nslot" data-n="${i}" ${state.openSlots.has(i) ? 'open' : ''}>
       <summary class="nh" id="notam-${i}-sum"><span class="no">${CIRCLED[i - 1]}</span><span class="nt" id="notam-${i}-title"></span><span class="st" id="notam-${i}-status"></span></summary>
       <textarea id="notam-${i}" rows="4" spellcheck="false" placeholder="(D2840/26 NOTAMN …) 붙여넣기" aria-label="NOTAM ${i}번 칸"></textarea>
+      <div class="nmemo"><b>일시·메모 추가</b> <small>(이 NOTAM과 함께 목록·지도에 표시)</small>
+        <div class="nm-row"><input type="datetime-local" id="notam-${i}-ms" aria-label="${i}번 시작 일시(KST)"><span>~</span><input type="datetime-local" id="notam-${i}-me" aria-label="${i}번 종료 일시(KST)"></div>
+        <div class="nm-row"><input type="text" id="notam-${i}-memo" placeholder="내용 (예: 12/3 훈련 구역 운용) — 일시만 넣어도 됩니다" autocomplete="off"><button type="button" class="mini" id="notam-${i}-memo-add">추가</button></div></div>
       <div class="nb"><span class="st"></span>
         <button type="button" class="mini" id="notam-${i}-save">저장</button><button type="button" class="mini" id="notam-${i}-del">삭제</button></div></details>`);
   }
@@ -500,9 +503,23 @@ function renderSlots() {
       const dirty = ta.value !== (cur.savedText || '');
       $(`notam-${i}-status`).textContent = dirty ? '· 저장 안 됨' : cur.savedAt ? `· 저장됨 ${kstStr(cur.savedAt, true)}` : '';
       ta.closest('.nslot').classList.toggle('dirty', dirty);
+      $(`notam-${i}-memo-add`).disabled = !ta.value.trim(); $(`notam-${i}-ms`).disabled = $(`notam-${i}-me`).disabled = $(`notam-${i}-memo`).disabled = !ta.value.trim();
     };
     ta.addEventListener('input', () => { state.slots[i] = { ...(state.slots[i] || {}), text: ta.value }; refresh(); syncMapNotams(); updateTabCounts(); });
     $(`notam-${i}-save`).addEventListener('click', () => saveSlot(i, ta.value).then(refresh));
+    const addMemo = async () => {                                // 기존 NOTAM 글 끝에 [수기메모] 줄(일시·내용)을 덧붙여 저장(원문은 건드리지 않음)
+      const mi = $(`notam-${i}-memo`), ms = $(`notam-${i}-ms`), me = $(`notam-${i}-me`), t = mi.value.replace(/[\r\n]+/g, ' ').trim();
+      const f = (v) => (v ? v.replace('T', ' ').slice(0, 16) : '');
+      if ((!t && !ms.value) || !ta.value.trim()) return;
+      if (me.value && !ms.value) { $(`notam-${i}-status`).textContent = '종료 일시만 있습니다 — 시작 일시도 넣으세요'; return; }
+      if (me.value && me.value <= ms.value) { $(`notam-${i}-status`).textContent = '종료 일시는 시작보다 뒤여야 합니다'; return; }
+      ta.value = `${ta.value.replace(/\s+$/, '')}\n${memoLine(f(ms.value), f(me.value), t)}`; mi.value = ''; ms.value = ''; me.value = '';
+      state.slots[i] = { ...(state.slots[i] || {}), text: ta.value };
+      try { await saveSlot(i, ta.value); } catch { /* 저장 실패는 칸 상태에 표시됨 */ }
+      refresh(); syncMapNotams();
+    };
+    $(`notam-${i}-memo-add`).addEventListener('click', addMemo);
+    $(`notam-${i}-memo`).addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addMemo(); } });
     $(`notam-${i}-del`).addEventListener('click', () => {
       if (!ta.value.trim() && !(state.slots[i] || {}).savedText) return;
       if (!confirm(`${CIRCLED[i - 1]}번 칸을 삭제할까요?${state.notamShared ? ' (모든 사용자에게서 삭제됩니다)' : ''}`)) return;
@@ -794,6 +811,7 @@ function render(r, ctx) {
       ${n.center ? `<div class="ncoord">📍 ${esc(formatCoord(n.center, fmtNow()))} · ${n.prohibited ? '금지 ' : ''}반경 ${esc(fmtNm(n.radiusNm))}</div>` : ''}
       ${n.buffer ? `<div class="nbuf">┄ 완충구역: 금지구역 바깥으로 +${esc(n.buffer.widthNm)}NM (중심에서 ${esc(n.buffer.outerNm)}NM)<br><small>${esc(n.buffer.basis)}</small></div>` : ''}
       ${(n.exceptions || []).length ? `<div class="nexc">예외(원문): ${n.exceptions.map(esc).join(' / ')}</div>` : ''}
+      ${(n.memos || []).length ? `<div class="nmemo-show">📝 ${n.memos.map(esc).join('<br>📝 ')}</div>` : ''}
       ${n.needsPermission ? `<div class="perm">⚠ 소방헬기 사전허가 필요${n.phones.length ? ': ' + esc(n.phones.join(', ')) : ''}</div>` : ''}
       <details><summary>원문</summary><pre>${esc(n.raw)}</pre></details></div>`;
   const onRoute = inScope.filter((n) => n.relation !== 'CLEAR'), offRoute = inScope.filter((n) => n.relation === 'CLEAR');
@@ -1139,7 +1157,7 @@ function notamLayer(list, bounds, extend) {
     const off = n.activeDuringFlight === false || far;  // 비행 시간대 미발효로 확인된 NOTAM도 점선·옅게
     add(new k.Circle({ center: ll(n.center), radius: ringNm(n) * 1852, strokeWeight: 2, strokeColor: '#ff8f00', strokeOpacity: far0(n) ? 0.45 : 0.9, strokeStyle: 'shortdash', fillColor: '#ff8f00', fillOpacity: 0.04 }));   // 근접 경고권(버퍼존): 판정에서 "근접"으로 보는 거리
     add(new k.Circle({ center: ll(n.center), radius: n.radiusNm * 1852, strokeWeight: 3, strokeColor: '#d6201a', strokeOpacity: off ? 0.55 : 1, strokeStyle: off ? 'dash' : 'solid', fillColor: '#d6201a', fillOpacity: off ? 0.06 : 0.18 }));
-    add(new k.CustomOverlay({ position: ll(n.center), xAnchor: [0.5, -0.12, 1.12][idx % 3], yAnchor: [1.2, 0.5, 0.5][idx % 3], zIndex: 10 + idx, content: `<div class="nt-label${off ? ' off' : ''}${list.length > 3 ? ' compact' : ''}">${esc(n.id || 'NOTAM')}<br>${esc(formatCoord(n.center, fmtNow()))}<br>${n.prohibited ? '금지 ' : ''}반경 ${fmtNm(n.radiusNm)}${n.buffer ? `<br>완충 +${n.buffer.widthNm}NM (${n.buffer.outerNm}NM)` : ''}${far ? ' · 경로 무관' : off ? ' · 미발효' : ''}<br>${esc(notamPeriod(n))}</div>` }));
+    add(new k.CustomOverlay({ position: ll(n.center), xAnchor: [0.5, -0.12, 1.12][idx % 3], yAnchor: [1.2, 0.5, 0.5][idx % 3], zIndex: 10 + idx, content: `<div class="nt-label${off ? ' off' : ''}${list.length > 3 ? ' compact' : ''}">${esc(n.id || 'NOTAM')}<br>${esc(formatCoord(n.center, fmtNow()))}<br>${n.prohibited ? '금지 ' : ''}반경 ${fmtNm(n.radiusNm)}${n.buffer ? `<br>완충 +${n.buffer.widthNm}NM (${n.buffer.outerNm}NM)` : ''}${far ? ' · 경로 무관' : off ? ' · 미발효' : ''}<br>${esc(notamPeriod(n))}${(n.memos || []).map((m) => `<br><span class="nt-memo">📝 ${esc(m)}</span>`).join('')}</div>` }));
     if (extend && bounds) bounds.extend(ll(n.center));
   });
 }

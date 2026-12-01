@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildManualNotam, nextManualId, MANUAL_MARK } from '../../web/manual_notam.js';
-import { parseNotam, assessNotamRoute, splitNotams } from '../../web/notam.js';
+import { parseNotam, assessNotamRoute, splitNotams, memoLine } from '../../web/notam.js';
 
 const S = new Date('2026-12-01T01:00:00Z'), E = new Date('2026-12-02T01:00:00Z');
 const base = { id: 'D9001/26', kind: 'prohibited', center: { lat: 37.5, lon: 127.0 }, radiusNm: 2, start: S, end: E, text: '산불 진화 헬기 작전 구역' };
@@ -41,3 +41,23 @@ test('잘못된 입력은 오류', () => {
   assert.throws(() => buildManualNotam({ ...base, start: new Date('x') }), /시작/);
 });
 test('내용의 괄호·줄바꿈은 정리', () => { assert.ok(!/\)\s*\n?.*\(/.test(buildManualNotam({ ...base, text: '가(나)\n다' }).split('E)')[1].split('F)')[0].replace(/^[^()]*\(/, ''))); });
+
+test('기존 NOTAM 칸에 덧붙인 [수기메모] 줄: 원문은 그대로, 메모만 따로 읽고 판정 안내에 붙는다', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { evaluate } = await import('../../web/judge.js');
+  const fx = readFileSync(new URL('../fixtures/notam_d2840.txt', import.meta.url), 'utf8');
+  const plain = parseNotam(fx), withMemo = parseNotam(fx.trimEnd() + '\n[수기메모] 현장 크레인 작업 중, 100ft\n[수기메모] 담당자 확인 완료');
+  assert.deepEqual(plain.memos, []); assert.deepEqual(withMemo.memos, ['현장 크레인 작업 중, 100ft', '담당자 확인 완료']);
+  const timed = parseNotam(fx.trimEnd() + '\n' + memoLine('2026-12-03 09:00', '2026-12-03 12:00', '훈련 구역 운용') + '\n' + memoLine('2026-12-04 10:30', '', ''));
+  assert.deepEqual(timed.memos, ['12/3 09:00~12/3 12:00 KST 훈련 구역 운용', '12/4 10:30 KST']);
+  assert.equal(timed.memoItems[0].from.toISOString(), '2026-12-03T00:00:00.000Z'); assert.equal(timed.memoItems[0].to.toISOString(), '2026-12-03T03:00:00.000Z'); assert.equal(timed.memoItems[1].to, null);
+  assert.equal(memoLine('', '', '내용만'), '[수기메모] 내용만');
+  for (const k of ['id', 'qcode', 'radiusNm', 'lower', 'upper', 'prohibited', 'needsPermission']) assert.deepEqual(withMemo[k], plain[k], k);
+  assert.deepEqual(withMemo.center, plain.center); assert.equal(withMemo.end.toISOString(), plain.end.toISOString());
+  const cfg = JSON.parse(readFileSync(new URL('../../config.json', import.meta.url)));
+  const NOW = new Date('2026-11-08T05:30:00Z');
+  const r = evaluate({ from: { name: '김포', lat: 37.5583, lon: 126.7906 }, to: { name: '서울역', lat: 37.5547, lon: 126.9707 }, departUtc: NOW, cruiseKt: 110, isNight: false, isSea: false, now: NOW, config: cfg,
+    data: { metar: [], taf: [], asos: [], aws: [], warn: [], lightning: [] }, dataStatus: {}, notams: [withMemo], notamsProvided: true, routeRegions: [] });
+  const row = r.rows.find((x) => x.item === 'NOTAM' && /D2840/.test(x.value));
+  if (row) assert.match(row.note, /수기 메모: 현장 크레인 작업 중, 100ft \/ 담당자 확인 완료/);
+});

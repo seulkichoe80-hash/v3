@@ -7,6 +7,14 @@ export const QCODE_TEXT = {
   QXXXX: '수기 주의 안내', QWULW: '무인기 비행', QOBCE: '장애물 설치', QWPLW: '낙하산 강하',
 };
 
+export const MEMO_MARK = '[수기메모]';
+const kstDate = (s) => new Date(s.replace(' ', 'T') + ':00+09:00');
+const kst = (d) => { const k = new Date(d.getTime() + 9 * 3600e3), p = (v) => String(v).padStart(2, '0'); return `${k.getUTCMonth() + 1}/${k.getUTCDate()} ${p(k.getUTCHours())}:${p(k.getUTCMinutes())}`; };
+// 메모 한 건을 사람이 읽는 글로: "12/3 09:00~12/3 12:00 KST 내용"
+export const memoText = (m) => [m.from ? `${kst(m.from)}${m.to ? '~' + kst(m.to) : ''} KST` : '', m.text].filter(Boolean).join(' ');
+// 메모 한 줄(NOTAM 칸에 덧붙이는 형식). from/to는 'YYYY-MM-DD HH:MM'(KST) 문자열
+export const memoLine = (from, to, text) => `${MEMO_MARK} ${from ? `[${from}${to ? ' ~ ' + to : ''} KST] ` : ''}${String(text || '').replace(/[\r\n]+/g, ' ').trim()}`.trimEnd();
+
 export function splitNotams(text) {
   const src = String(text || '');
   const idx = [...src.matchAll(START_RE)].map((m) => m.index);
@@ -45,7 +53,7 @@ export function parseNotam(raw) {
   const flat = t.replace(/\s+/g, ' ');
   const n = { id: null, series: null, kind: null, qcode: null, qcodeText: null, center: null, radiusNm: null,
     geomSource: null, start: null, end: null, endPerm: false, endEst: false, lower: '', upper: '', text: '',
-    needsPermission: false, phones: [], prohibited: false, buffer: null, exceptions: [], parseError: null, raw: t };
+    needsPermission: false, phones: [], prohibited: false, buffer: null, exceptions: [], memos: [], memoItems: [], parseError: null, raw: t };
   const head = /([A-Z])(\d{4}\/\d{2})\s+NOTAM\s?([NRC])/.exec(flat);
   if (!head) { n.parseError = 'NOTAM 번호를 찾을 수 없음'; return n; }
   n.id = head[1] + head[2]; n.series = head[1]; n.kind = head[3];
@@ -75,6 +83,11 @@ export function parseNotam(raw) {
 
   n.prohibited = /PROHIBITED/i.test(n.text) || n.qcode === 'QRPCA';
   n.buffer = n.center && n.radiusNm ? parseBuffer(n.text, n.radiusNm, q ? +q[10] : null) : null;
+  // 사용자가 NOTAM 칸에 덧붙인 메모: "[수기메모] [2026-12-03 09:00 ~ 2026-12-03 12:00 KST] 내용" (일시·내용 모두 선택). 원문은 그대로 둔다.
+  n.memoItems = [...t.matchAll(/^[ \t]*\[수기메모\][ \t]*(?:\[(\d{4}-\d{2}-\d{2} \d{2}:\d{2})(?:\s*~\s*(\d{4}-\d{2}-\d{2} \d{2}:\d{2}))?\s*KST\])?[ \t]*(.*)$/gm)]
+    .map((m) => ({ from: m[1] ? kstDate(m[1]) : null, to: m[2] ? kstDate(m[2]) : null, text: (m[3] || '').trim() }))
+    .filter((x) => x.from || x.text);
+  n.memos = n.memoItems.map(memoText);
   n.exceptions = [...t.matchAll(/^[ \t]*-?[ \t]*(EXC\b[^\n]*)$/gim)].map((m) => m[1].trim());
   n.needsPermission = /FIRE\s*FIGHTING|EMERG|PRIOR\s+PERMISSION|\bPPR\b|PRE-?COORDINATION|\bAPV\b/i.test(n.text);
   n.phones = [...new Set(n.text.match(/\d{2,3}-\d{3,4}-\d{4}/g) || [])];

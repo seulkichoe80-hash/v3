@@ -34,4 +34,15 @@ await page.fill('#pt-to-coord', '37.5547, 126.9707'); await page.dispatchEvent('
 await page.click('#run'); await page.waitForSelector('#notam-list .n', { timeout: 15000 });
 if (!/수기/.test(await page.textContent('#notam-list .n'))) fail('NOTAM 목록에 수기 표시 없음');
 if (!/D9001/.test(await page.textContent('#rows')) || !/D9001/.test(await page.textContent('#ops-box'))) fail('근거 표·주의 박스에 수기 NOTAM이 없음');
+// 기존 칸(①)에 메모 덧붙이기 — 이미 들어 있는 NOTAM 글 끝에 [수기메모] 줄이 붙고, 목록·근거 표에 같이 표시된다
+await page.click('#sheet-tab-3'); await page.click('#notam-add');
+await page.fill('#notam-3', '(D2840/26 NOTAMN\nQ)RKRR/QRPCA/IV/BO/W/000/600/3735N12659E003\nA)RKRR B)2609261500 C)2612261459\nE)TEMPO PROHIBITED AREA ACT AS FLW\nA CIRCLE RADIUS 2NM CENTERED ON 373523N1265832E\nF)SFC G)FL600)');
+await page.click('#notam-3-save'); await page.waitForFunction(() => /저장됨/.test(document.querySelector('#notam-3-status').textContent), null, { timeout: 5000 }).catch(() => fail('3번 칸 저장 안 됨'));
+if (!(await page.isEnabled('#notam-3-memo-add'))) fail('NOTAM이 있으면 메모 추가 버튼 활성');
+await page.fill('#notam-3-ms', '2026-12-03T09:00'); await page.fill('#notam-3-me', '2026-12-03T12:00');
+await page.fill('#notam-3-memo', '현장 크레인 작업 중, 100ft'); await page.click('#notam-3-memo-add');
+const t3 = await page.inputValue('#notam-3'); if (!/F\)SFC G\)FL600\)\n\[수기메모\] \[2026-12-03 09:00 ~ 2026-12-03 12:00 KST\] 현장 크레인 작업 중, 100ft$/.test(t3)) fail('메모 줄이 원문 뒤에 붙어야 함: ' + t3);
+await page.waitForFunction(() => /📝/.test(document.querySelector('#notam-3-title').textContent), null, { timeout: 5000 }).catch(() => fail('칸 제목에 메모 표시'));
+await page.click('#sheet-tab-1'); await page.click('#run'); await page.waitForFunction(() => /크레인/.test(document.querySelector('#notam-list').textContent), null, { timeout: 15000 }).catch(() => {});
+if (!/12\/3 09:00~12\/3 12:00 KST 현장 크레인 작업 중, 100ft/.test(await page.textContent('#notam-list'))) fail('목록 카드에 일시·메모 없음: ' + await page.textContent('#notam-list'));
 console.log('PASS manual'); await browser.close(); srv.kill();
