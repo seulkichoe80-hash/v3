@@ -15,7 +15,7 @@ for (let i = 0; i < 40; i++) { try { await fetch(`http://localhost:${PORT}/api/c
 const browser = await pw.chromium.launch(); const page = await browser.newPage();
 const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
 page.on('console', (m) => { if (/Content Security Policy|violates the following/i.test(m.text())) errors.push('CSP: ' + m.text().slice(0, 160)); });
-await page.route('**/api/client-config', async (route) => { const r = await route.fetch(); const j = await r.json(); j.kakaoJsKey = 'TESTKEY'; route.fulfill({ json: j }); });
+await page.route('**/api/client-config', async (route) => { const r = await route.fetch(); const j = await r.json(); j.kakaoJsKey = 'TESTKEY'; j.cctv = true; route.fulfill({ json: j }); });
 await page.route(/dapi\.kakao\.com\/v2\/maps\/sdk\.js/, (r) => r.fulfill({ contentType: 'text/javascript', body: readFileSync(ROOT + 'tests/e2e/kakao_stub.js', 'utf8') }));
 await page.goto(`http://localhost:${PORT}/`);
 await page.waitForTimeout(800);
@@ -87,6 +87,24 @@ await page.fill('input[data-ck="place"]', '37.27945, 127.04754'); await page.pre
 await page.waitForFunction(() => /^테스트 주소\(/.test(document.querySelector('input[data-k="place"]').value), null, { timeout: 3000 }).catch(async () => fail('좌표칸 → 주소 조회: ' + await page.inputValue('input[data-k="place"]')));
 await page.fill('input[data-k="water"]', '37.3, 127.1'); await page.press('input[data-k="water"]', 'Enter');
 await page.waitForFunction(() => /^테스트 주소\(/.test(document.querySelector('input[data-k="water"]').value), null, { timeout: 3000 }).catch(async () => fail('검색칸 좌표 → 주소 조회: ' + await page.inputValue('input[data-k="water"]')));
+// 도로 CCTV: 버튼 → 지도 범위가 넓으면 확대 안내, 범위가 좁으면 점 표시, 점을 누르면 영상(https 이미지)·링크(http 스트림)
+await page.route('**/api/cctv?*', (route) => {
+  const u = new URL(route.request().url()), ex = u.searchParams.get('road') === 'ex';
+  route.fulfill({ json: { ok: true, items: ex
+    ? [{ name: '경부선 판교', url: 'https://cctv.example/a.jpg', lat: 37.4, lon: 127.1, format: 'JPEG', time: '20261201120000' }, { name: '중부선 하남', url: 'http://cctv.example/b.m3u8', lat: 37.45, lon: 127.2, format: 'HLS', time: '' }]
+    : [{ name: '국도 3호선', url: 'https://cctv.example/c.m3u8', lat: 37.35, lon: 127.0, format: 'HLS', time: '' }] } });
+});
+if (!(await page.isVisible('#cctv-btn'))) fail('CCTV 버튼이 키가 있을 때 보여야 함');
+await page.click('#cctv-btn'); await page.waitForFunction(() => /확대 필요/.test(document.querySelector('#cctv-btn').textContent), null, { timeout: 3000 }).catch(() => fail('범위가 넓으면 확대 안내'));
+await page.evaluate(() => { window.__bounds = { getSouthWest: () => ({ getLat: () => 37.3, getLng: () => 126.9 }), getNorthEast: () => ({ getLat: () => 37.5, getLng: () => 127.3 }) }; window.__kl.idle(); });
+await page.waitForFunction(() => /CCTV 3곳/.test(document.querySelector('#cctv-btn').textContent), null, { timeout: 5000 }).catch(async () => fail('CCTV 점 표시: ' + await page.textContent('#cctv-btn')));
+const dots = await page.evaluate(() => window.__kk.filter((x) => x.name === 'CustomOverlay' && x.o.content instanceof HTMLElement && x.o.content.className === 'cctv-dot').length);
+if (dots !== 3) fail('CCTV 점 3개여야 함: ' + dots);
+const clickDot = (n) => page.evaluate((n) => window.__kk.filter((x) => x.o && x.o.content instanceof HTMLElement && x.o.content.className === 'cctv-dot')[n].o.content.click(), n);
+await clickDot(0); if (!(await page.locator('#cctv-pop img[src="https://cctv.example/a.jpg"]').count()) || !/경부선 판교/.test(await page.textContent('#cctv-pop'))) fail('https 이미지는 팝업 안에서 보여야 함');
+await clickDot(1); if (await page.locator('#cctv-pop img, #cctv-pop video').count()) fail('http 스트림은 화면 안에 넣지 않고 링크만'); if (!(await page.locator('#cctv-pop a[href^="http://cctv.example/b.m3u8"]').count())) fail('새 창 링크');
+await page.click('#cctv-close'); if (await page.isVisible('#cctv-pop')) fail('팝업 닫기');
+await page.click('#cctv-btn'); if ((await page.textContent('#cctv-btn')).trim() !== '📹 CCTV') fail('끄면 원래 글자');
 if (errors.length) fail('페이지 오류: ' + errors.join(' / '));
 console.log('PASS kakao');
 await browser.close(); srv.kill();

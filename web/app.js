@@ -60,7 +60,7 @@ async function init() {
   const tick = () => { $('clock').textContent = 'KST ' + kstStr(new Date(), true); };
   tick(); setInterval(tick, 1000);
   const cc = await (await fetch('/api/client-config', { cache: 'no-store' })).json();
-  state.config = cc.config; state.version = cc.version || ''; state.vworldKey = cc.vworldKey || '';
+  state.config = cc.config; state.version = cc.version || ''; state.vworldKey = cc.vworldKey || ''; state.cctv = !!cc.cctv;
   $('ver').textContent = state.version ? `버전 ${state.version}` : '';
   $('reload-btn').addEventListener('click', () => location.reload()); state.serverLog = cc.serverLog; state.usageShared = !!cc.usageShared;
   if (cc.needsCode) {
@@ -83,6 +83,7 @@ async function init() {
   $('usage-csv').addEventListener('click', downloadUsage);
   wireAmb();
   setupBrief();
+  setupCctv();
   setupSheets();
   setupExtras();
   document.querySelectorAll('.info-btn').forEach((b) => b.addEventListener('click', () => { const t = $(b.dataset.target); if (t) t.hidden = !t.hidden; }));
@@ -151,6 +152,7 @@ function loadKakao(key) {
         state.kakao = k;
         state.map = new k.Map($('map'), { center: new k.LatLng(36.4, 127.8), level: 12 });
         state.map.addControl(new k.ZoomControl(), k.ControlPosition.RIGHT);
+        cctvAttach();
         fitKorea(); setupMapType(); $('mapsearch').hidden = false;
         state.geocoder = new k.services.Geocoder();
         state.placeSvc = new k.services.Places();
@@ -1332,3 +1334,61 @@ function setupBrief() {
   build(); drawRecent();
 }
 
+
+// ---------- 도로 CCTV(고속도로·국도, 국가교통정보센터): 지도 화면 범위의 CCTV를 점으로 표시하고, 누르면 영상·링크를 보여 준다 ----------
+const CCTV = { on: false, items: [], ov: [], timer: null, seq: 0 };
+function cctvKind(c) {                                         // 주소 모양으로 재생 방식 결정(https만 화면 안에서 재생, 나머지는 새 창 링크)
+  const u = c.url || '', f = (c.format || '').toLowerCase(), https = /^https:/i.test(u);
+  if (https && (/\.(jpe?g|png|gif)(\?|$)/i.test(u) || /jpe?g|png|image/.test(f))) return 'img';
+  if (https && (/\.m3u8(\?|$)/i.test(u) || /hls|m3u8/.test(f))) return 'hls';
+  if (https && /\.(mp4|webm)(\?|$)/i.test(u)) return 'video';
+  return 'link';
+}
+function cctvClear() { CCTV.ov.forEach((o) => o.setMap(null)); CCTV.ov = []; }
+function cctvShow(i) {
+  const c = CCTV.items[i], pop = $('cctv-pop'); if (!c) return;
+  const kind = cctvKind(c), u = esc(c.url);
+  const player = kind === 'img' ? `<img src="${u}" alt="${esc(c.name)} CCTV 화면" referrerpolicy="no-referrer">`
+    : kind === 'video' ? `<video src="${u}" controls autoplay muted playsinline></video>`
+    : kind === 'hls' && document.createElement('video').canPlayType('application/vnd.apple.mpegurl') ? `<video src="${u}" controls autoplay muted playsinline></video>` : '';
+  pop.hidden = false;
+  pop.innerHTML = `<button type="button" class="ms-x" id="cctv-close" aria-label="닫기">×</button><b>${esc(c.name)}</b>
+    <small>${esc(c.road || '')}${c.time ? ' · ' + esc(c.time) : ''}</small>${player}
+    <a href="${u}" target="_blank" rel="noopener noreferrer">새 창에서 영상 열기 ↗</a>
+    <small class="cctv-src">출처: 국토교통부 국가교통정보센터 · 참고용(판정에 쓰이지 않음)</small>`;
+  $('cctv-close').addEventListener('click', () => { pop.hidden = true; pop.innerHTML = ''; });
+}
+async function cctvLoad() {
+  if (!CCTV.on || !state.map || !state.kakao) return;
+  const b = state.map.getBounds(), sw = b.getSouthWest(), ne = b.getNorthEast(), my = ++CCTV.seq;
+  const q = `minx=${sw.getLng().toFixed(4)}&maxx=${ne.getLng().toFixed(4)}&miny=${sw.getLat().toFixed(4)}&maxy=${ne.getLat().toFixed(4)}`;
+  const note = (t) => { $('cctv-btn').title = t || '고속도로·국도 CCTV를 지도에 표시'; $('cctv-btn').dataset.note = t || ''; };
+  if (ne.getLng() - sw.getLng() > 3 || ne.getLat() - sw.getLat() > 3) { cctvClear(); CCTV.items = []; note('지도를 확대하면 CCTV가 표시됩니다'); $('cctv-btn').textContent = '📹 CCTV (확대 필요)'; return; }
+  try {
+    const rs = await Promise.all(['ex', 'its'].map((r) => api(`/api/cctv?${q}&road=${r}`).then((x) => x.json()).then((d) => ({ r, d })).catch(() => ({ r, d: { ok: false, items: [], note: '조회 실패' } }))));
+    if (my !== CCTV.seq || !CCTV.on) return;                   // 그 사이 지도가 또 움직였거나 꺼짐
+    CCTV.items = rs.flatMap(({ r, d }) => (d.items || []).map((it) => ({ ...it, road: r === 'ex' ? '고속도로' : '국도' })));
+    cctvClear();
+    CCTV.items.forEach((c, i) => {
+      const el = document.createElement('button'); el.type = 'button'; el.className = 'cctv-dot'; el.textContent = '📹'; el.title = c.name; el.dataset.i = i;
+      el.addEventListener('click', () => cctvShow(i));
+      const ov = new state.kakao.CustomOverlay({ position: new state.kakao.LatLng(c.lat, c.lon), content: el, yAnchor: 1, zIndex: 5 }); ov.setMap(state.map); CCTV.ov.push(ov);
+    });
+    const bad = rs.find((x) => !x.d.ok), nt = bad ? (bad.d.note || '조회 실패') : (rs.find((x) => x.d.note) || { d: {} }).d.note;
+    $('cctv-btn').textContent = `📹 CCTV ${CCTV.items.length}곳`; note(nt || '');
+    if (nt && !CCTV.items.length) $('cctv-btn').textContent = '📹 CCTV 없음/오류';
+  } catch { $('cctv-btn').textContent = '📹 CCTV 오류'; }
+}
+function setupCctv() {
+  const btn = $('cctv-btn'); if (!btn) return;
+  btn.hidden = !state.cctv;
+  btn.addEventListener('click', () => {
+    CCTV.on = !CCTV.on; btn.classList.toggle('on', CCTV.on); btn.setAttribute('aria-pressed', CCTV.on ? 'true' : 'false');
+    if (CCTV.on) { cctvLoad(); } else { cctvClear(); CCTV.items = []; $('cctv-pop').hidden = true; btn.textContent = '📹 CCTV'; }
+  });
+}
+function cctvAttach() {                                        // 지도가 준비되면 이동·확대가 멈출 때마다 다시 조회
+  if (!state.kakao || !state.map || CCTV.attached) return;
+  CCTV.attached = true;
+  state.kakao.event.addListener(state.map, 'idle', () => { clearTimeout(CCTV.timer); CCTV.timer = setTimeout(cctvLoad, 600); });
+}

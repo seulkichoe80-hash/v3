@@ -17,6 +17,7 @@ CSP = ("default-src 'self'; "
        "script-src 'self' 'unsafe-eval' https://dapi.kakao.com https://*.kakaocdn.net https://*.daumcdn.net; "
        "style-src 'self' 'unsafe-inline' https://*.kakaocdn.net; "
        "img-src 'self' data: blob: https:; "
+       "media-src 'self' https:; "
        "connect-src 'self' https://dapi.kakao.com https://*.kakaocdn.net https://*.daumcdn.net; "
        "font-src 'self' data: https://*.kakaocdn.net; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'")
 SECURITY_HEADERS = {

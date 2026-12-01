@@ -146,6 +146,8 @@
   <!-- 지도 -->
   <section class="panel map-wrap" aria-label="지도">
     <div id="map"></div>
+    <button type="button" id="cctv-btn" class="cctvbtn" aria-pressed="false" hidden title="고속도로·국도 CCTV를 지도에 표시">📹 CCTV</button>
+    <div class="cctvpop" id="cctv-pop" hidden></div>
     <div class="mapsearch" id="mapsearch" hidden>
       <input id="ms-q" type="search" placeholder="장소·주소·좌표 검색 (예: 아주대병원, 37.28, 127.04)" autocomplete="off" aria-label="지도에서 위치 찾기">
       <ul class="results" id="ms-results"></ul>
