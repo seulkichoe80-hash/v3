@@ -1361,12 +1361,18 @@ function cctvShow(i) {
 }
 async function cctvLoad() {
   if (!CCTV.on || !state.map || !state.kakao) return;
-  const b = state.map.getBounds(), sw = b.getSouthWest(), ne = b.getNorthEast(), my = ++CCTV.seq;
-  const q = `minx=${sw.getLng().toFixed(4)}&maxx=${ne.getLng().toFixed(4)}&miny=${sw.getLat().toFixed(4)}&maxy=${ne.getLat().toFixed(4)}`;
-  const note = (t) => { $('cctv-btn').title = t || '고속도로·국도 CCTV를 지도에 표시'; $('cctv-btn').dataset.note = t || ''; };
-  if (ne.getLng() - sw.getLng() > 3 || ne.getLat() - sw.getLat() > 3) { cctvClear(); CCTV.items = []; note('지도를 확대하면 CCTV가 표시됩니다'); $('cctv-btn').textContent = '📹 CCTV (확대 필요)'; return; }
+  const btn = $('cctv-btn'), my = ++CCTV.seq;
+  const say = (text, tip) => { btn.textContent = text; btn.title = tip || '고속도로·국도 CCTV를 지도에 표시'; };
   try {
-    const rs = await Promise.all(['ex', 'its'].map((r) => api(`/api/cctv?${q}&road=${r}`).then((x) => x.json()).then((d) => ({ r, d })).catch(() => ({ r, d: { ok: false, items: [], note: '조회 실패' } }))));
+    const b = state.map.getBounds(), sw = b.getSouthWest(), ne = b.getNorthEast();
+    if (ne.getLng() - sw.getLng() > 3 || ne.getLat() - sw.getLat() > 3) { cctvClear(); CCTV.items = []; say('📹 CCTV (확대 필요)', '지도를 확대하면 CCTV가 표시됩니다'); return; }
+    say('📹 CCTV 조회 중…');
+    const q = `minx=${sw.getLng().toFixed(4)}&maxx=${ne.getLng().toFixed(4)}&miny=${sw.getLat().toFixed(4)}&maxy=${ne.getLat().toFixed(4)}`;
+    const one = (r) => Promise.race([
+      api(`/api/cctv?${q}&road=${r}`).then(async (x) => { const d = await x.json().catch(() => ({})); return { r, d: x.ok ? d : { ok: false, items: [], note: d.error || `HTTP ${x.status}` } }; }),
+      new Promise((res) => setTimeout(() => res({ r, d: { ok: false, items: [], note: '응답 시간 초과(15초)' } }), 15000)),
+    ]).catch((e) => ({ r, d: { ok: false, items: [], note: '조회 실패: ' + (e && e.message ? e.message : e) } }));
+    const rs = await Promise.all(['ex', 'its'].map(one));
     if (my !== CCTV.seq || !CCTV.on) return;                   // 그 사이 지도가 또 움직였거나 꺼짐
     CCTV.items = rs.flatMap(({ r, d }) => (d.items || []).map((it) => ({ ...it, road: r === 'ex' ? '고속도로' : '국도' })));
     cctvClear();
@@ -1375,10 +1381,11 @@ async function cctvLoad() {
       el.addEventListener('click', () => cctvShow(i));
       const ov = new state.kakao.CustomOverlay({ position: new state.kakao.LatLng(c.lat, c.lon), content: el, yAnchor: 1, zIndex: 5 }); ov.setMap(state.map); CCTV.ov.push(ov);
     });
-    const bad = rs.find((x) => !x.d.ok), nt = bad ? (bad.d.note || '조회 실패') : (rs.find((x) => x.d.note) || { d: {} }).d.note;
-    $('cctv-btn').textContent = `📹 CCTV ${CCTV.items.length}곳`; note(nt || '');
-    if (nt && !CCTV.items.length) $('cctv-btn').textContent = '📹 CCTV 없음/오류';
-  } catch { $('cctv-btn').textContent = '📹 CCTV 오류'; }
+    const why = rs.map(({ r, d }) => `${r === 'ex' ? '고속도로' : '국도'}: ${d.ok ? (d.items.length + '곳') : '오류'}${d.note ? ' — ' + d.note : ''}`).join('\n');
+    const anyBad = rs.some((x) => !x.d.ok);
+    say(CCTV.items.length ? `📹 CCTV ${CCTV.items.length}곳` : anyBad ? '📹 CCTV 오류(안내 보기)' : '📹 CCTV 0곳', why);
+    if (!CCTV.items.length) { const p = $('cctv-pop'); p.hidden = false; p.innerHTML = `<button type="button" class="ms-x" id="cctv-close" aria-label="닫기">×</button><b>${anyBad ? 'CCTV 조회 결과 안내' : '이 범위에는 CCTV가 없습니다'}</b><small style="white-space:pre-line">${esc(why)}</small>`; $('cctv-close').addEventListener('click', () => { p.hidden = true; p.innerHTML = ''; }); }
+  } catch (e) { say('📹 CCTV 오류(안내 보기)', String(e && e.message || e)); console.error('CCTV', e); }
 }
 function setupCctv() {
   const btn = $('cctv-btn'); if (!btn) return;

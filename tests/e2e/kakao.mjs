@@ -105,6 +105,11 @@ await clickDot(0); if (!(await page.locator('#cctv-pop img[src="https://cctv.exa
 await clickDot(1); if (await page.locator('#cctv-pop img, #cctv-pop video').count()) fail('http 스트림은 화면 안에 넣지 않고 링크만'); if (!(await page.locator('#cctv-pop a[href^="http://cctv.example/b.m3u8"]').count())) fail('새 창 링크');
 await page.click('#cctv-close'); if (await page.isVisible('#cctv-pop')) fail('팝업 닫기');
 await page.click('#cctv-btn'); if ((await page.textContent('#cctv-btn')).trim() !== '📹 CCTV') fail('끄면 원래 글자');
+// 조회 실패·결과 없음일 때는 이유를 화면에 보여 준다
+await page.unroute('**/api/cctv?*'); await page.route('**/api/cctv?*', (route) => route.fulfill({ json: { ok: false, items: [], note: '상위 키 [response] / 항목 키 [aaa]' } }));
+await page.click('#cctv-btn'); await page.waitForFunction(() => /오류\(안내 보기\)/.test(document.querySelector('#cctv-btn').textContent), null, { timeout: 5000 }).catch(async () => fail('실패 시 안내 글자: ' + await page.textContent('#cctv-btn')));
+if (!/상위 키 \[response\]/.test(await page.textContent('#cctv-pop'))) fail('실패 이유가 팝업에 보여야 함');
+await page.click('#cctv-close'); await page.click('#cctv-btn');
 if (errors.length) fail('페이지 오류: ' + errors.join(' / '));
 console.log('PASS kakao');
 await browser.close(); srv.kill();
