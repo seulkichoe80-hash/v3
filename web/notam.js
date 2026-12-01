@@ -4,7 +4,7 @@ import { pointToRouteKm, KM_PER_NM } from './geo.js';
 const START_RE = /\(?\s*([A-Z]\d{4}\/\d{2})\s+NOTAM\s?[NRC]\b/g;
 export const QCODE_TEXT = {
   QRPCA: '비행금지구역 활성', QRRCA: '제한구역 활성', QRDCA: '위험구역 활성',
-  QXXXX: '수기 주의 안내', QWULW: '무인기 비행', QOBCE: '장애물 설치', QWPLW: '낙하산 강하',
+  QWULW: '무인기 비행', QOBCE: '장애물 설치', QWPLW: '낙하산 강하',
 };
 
 export const MEMO_MARK = '[수기메모]';
@@ -104,6 +104,13 @@ export function assessNotamRoute(n, route, departUtc, arriveUtc, nearNm = 5) {
   if (n.start) {
     const endOk = n.endPerm || !n.end || n.end >= departUtc;
     out.activeDuringFlight = n.start <= arriveUtc && endOk;
+  }
+  // 사용자가 덧붙인 일시(수기메모)가 있으면 그 기간을 실제 운용 시간으로 보고, 비행 시간대와 겹칠 때만 발효로 본다(원문 기간 안에서만).
+  const wins = (n.memoItems || []).filter((m) => m.from);
+  if (wins.length) {
+    const far = new Date(8.64e15), orig = out.activeDuringFlight;
+    const hit = wins.some((m) => m.from <= arriveUtc && (m.to || (n.endPerm ? far : n.end) || far) >= departUtc);
+    out.activeDuringFlight = orig === false ? false : hit; out.activeBy = 'memo';
   }
   if (n.center) {
     const dC = pointToRouteKm(n.center, route) / KM_PER_NM, r = n.radiusNm || 0, outer = n.buffer ? n.buffer.outerNm : r;

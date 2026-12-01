@@ -82,7 +82,7 @@ const keys = async () => Object.keys((await (await fetch(`http://localhost:${POR
 for (const n of [1, 2, 3, 4]) await fetch(`http://localhost:${PORT}/api/notams/${n}`, { method: 'DELETE' });
 await put(2, 'D1111/26 NOTAMN\nE) AAA'); await put(3, 'D2222/26 NOTAMN\nE) BBB');
 await page.reload(); await page.waitForSelector('#map-off:not([hidden])'); await page.click('#sheet-tab-3'); await page.waitForTimeout(800);
-if (!/D1111\/26/.test(await page.inputValue('#notam-1')) || !/D2222\/26/.test(await page.inputValue('#notam-2')) || (await page.locator('#notam-3').count()) !== 0) fail('비어 있는 ①을 채우도록 위로 당겨지지 않음');
+if (!/D1111\/26/.test(await page.inputValue('#notam-1')) || !/D2222\/26/.test(await page.inputValue('#notam-2')) || (await page.locator('#notam-3').count()) !== 1 || (await page.inputValue('#notam-3')) !== '') fail('비어 있는 ①을 채우도록 위로 당겨지지 않음');
 if ((await keys()).join() !== '1,2') fail('서버 저장 위치가 정리되지 않음: ' + await keys());
 await page.click('#notam-1-sum'); page.once('dialog', (d) => d.accept()); await page.click('#notam-1-del');
 await page.waitForFunction(() => /D2222\/26/.test(document.querySelector('#notam-1').value) && document.querySelector('#notam-2').value === '', null, { timeout: 8000 }).catch(() => fail('삭제 뒤 아래 칸이 당겨지지 않음'));

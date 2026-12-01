@@ -80,7 +80,7 @@ await page.fill('#pt-to-name', '서울역'); await page.fill('#pt-to-coord', '37
 // NOTAM 칸: 1번 저장, 2번 저장 후 삭제, 새로고침 후 유지 확인
 await page.click('#sheet-tab-3');
 await page.waitForSelector('#notam-1', { state: 'attached', timeout: 5000 }).catch(() => fail('NOTAM 1번 칸 없음'));
-if ((await page.locator('.nslot').count()) !== 2) fail('NOTAM 기본 2칸 아님');
+if ((await page.locator('.nslot').count()) !== 3) fail('NOTAM 기본 3칸 아님');
 if (await page.isVisible('#notam-1')) fail('NOTAM 칸은 기본 닫힘이어야 함');
 await page.click('#notam-1-sum'); await page.click('#notam-2-sum');
 if (!(await page.isVisible('#notam-1'))) fail('NOTAM 칸 열기 안 됨');
@@ -95,7 +95,7 @@ await page.fill('#notam-2', 'A1111/26 NOTAMN\nE)TWY A CLSD'); await page.click('
 await page.waitForFunction(() => /저장됨/.test(document.querySelector('#notam-2-status').textContent), null, { timeout: 5000 });
 page.once('dialog', (d) => d.accept()); await page.click('#notam-2-del');
 await page.waitForFunction(() => document.querySelector('#notam-2').value === '', null, { timeout: 5000 }).catch(() => fail('2번 삭제 안 됨'));
-await page.click('#notam-add'); if ((await page.locator('.nslot').count()) !== 3) fail('칸 추가 안 됨');
+await page.click('#notam-add'); if ((await page.locator('.nslot').count()) !== 4) fail('칸 추가 안 됨');
 if (!(await page.isVisible('#notam-3'))) fail('추가한 칸은 열려 있어야 함');
 await page.click('#notam-3-sum'); if (await page.isVisible('#notam-3')) fail('칸 닫기 안 됨');
 await page.click('#notam-reload');
