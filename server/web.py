@@ -80,14 +80,14 @@ def _rate_limited(ip, path, now=None):
     return 0
 
 
-def handle_api(method, path, headers, body, *, client, config, kakao_js_key, access_code='', log_path=None, notam_store=None, client_ip='', kakao_rest_key='', vworld_key=''):
+def handle_api(method, path, headers, body, *, client, config, kakao_js_key, access_code='', log_path=None, notam_store=None, client_ip='', kakao_rest_key='', vworld_key='', its_key=''):
     """→ (status, headers, body bytes). access_code가 비어 있으면 접속코드 없이 개방."""
     from urllib.parse import parse_qs
     path, _, qs = path.partition('?')
     path_q = parse_qs(qs)
     if method == 'GET' and path == '/api/client-config':
         return _json(200, {'kakaoJsKey': kakao_js_key, 'config': config, 'needsCode': bool(access_code),
-                           'serverLog': bool(log_path), 'notamShared': notam_store is not None, 'usageShared': notam_store is not None, 'driveKakao': bool(kakao_rest_key), 'vworldKey': vworld_key,
+                           'serverLog': bool(log_path), 'notamShared': notam_store is not None, 'usageShared': notam_store is not None, 'driveKakao': bool(kakao_rest_key), 'cctv': bool(its_key), 'vworldKey': vworld_key,
                            'version': (os.environ.get('VERCEL_GIT_COMMIT_SHA') or 'local')[:7]})
     wait = _rate_limited(client_ip, path)
     if wait:
@@ -130,6 +130,15 @@ def handle_api(method, path, headers, body, *, client, config, kakao_js_key, acc
         except (KeyError, ValueError, IndexError):
             return _json(400, {'error': '좌표 형식 오류'})
         return _json(200, drive_time(o, d, kakao_rest_key, config.get('dispatch', {})))
+    if method == 'GET' and path == '/api/cctv':
+        from .cctv import cctv_list
+        try:
+            bb = tuple(float(path_q[k][0]) for k in ('minx', 'maxx', 'miny', 'maxy'))
+            if not all(math.isfinite(v) for v in bb) or bb[0] >= bb[1] or bb[2] >= bb[3] or bb[1] - bb[0] > 3 or bb[3] - bb[2] > 3:
+                raise ValueError
+        except (KeyError, ValueError, IndexError):
+            return _json(400, {'error': '좌표 범위 오류(가로·세로 3도 이하)'})
+        return _json(200, cctv_list(its_key, bb, path_q.get('road', ['ex'])[0], path_q.get('ctype', ['1'])[0]))
     if path == '/api/usage':
         return _usage(method, path_q, body, notam_store)
     if method == 'GET' and path.startswith('/api/raw/'):
@@ -271,7 +280,7 @@ def _places(method, path, body, store):
         return _json(502, {'error': f'공유 저장소 오류: {type(e).__name__}'})
 
 
-def make_server(port, client, config, kakao_js_key, log_path, web_dir, host='127.0.0.1', access_code='', notam_store=None, kakao_rest_key='', vworld_key=''):
+def make_server(port, client, config, kakao_js_key, log_path, web_dir, host='127.0.0.1', access_code='', notam_store=None, kakao_rest_key='', vworld_key='', its_key=''):
     web_dir = os.path.realpath(web_dir)
 
     class H(BaseHTTPRequestHandler):
@@ -291,7 +300,7 @@ def make_server(port, client, config, kakao_js_key, log_path, web_dir, host='127
             body = self.rfile.read(min(n, 30000)) if n else b''
             self._send(*handle_api(method, self.path, dict(self.headers), body, client=client, config=config,
                                    kakao_js_key=kakao_js_key, access_code=access_code, log_path=log_path, notam_store=notam_store,
-                                   client_ip=self.client_address[0], kakao_rest_key=kakao_rest_key, vworld_key=vworld_key))
+                                   client_ip=self.client_address[0], kakao_rest_key=kakao_rest_key, vworld_key=vworld_key, its_key=its_key))
 
         def do_GET(self):
             path = self.path.split('?')[0]

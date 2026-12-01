@@ -23,7 +23,7 @@ class handler(BaseHTTPRequestHandler):
                                           kakao_js_key=os.environ.get('KAKAO_JS_KEY', ''),
                                           access_code=os.environ.get('ACCESS_CODE', ''), log_path=None, notam_store=STORE,
                                           client_ip=(self.headers.get('x-forwarded-for') or self.headers.get('x-real-ip') or '').split(',')[0].strip(),
-                                          kakao_rest_key=os.environ.get('KAKAO_REST_KEY', ''), vworld_key=os.environ.get('VWORLD_KEY', ''))
+                                          kakao_rest_key=os.environ.get('KAKAO_REST_KEY', ''), vworld_key=os.environ.get('VWORLD_KEY', ''), its_key=os.environ.get('ITS_API_KEY', ''))
         self.send_response(status)
         for k, v in headers.items():
             self.send_header(k, v)
