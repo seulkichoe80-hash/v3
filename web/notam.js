@@ -4,7 +4,7 @@ import { pointToRouteKm, KM_PER_NM } from './geo.js';
 const START_RE = /\(?\s*([A-Z]\d{4}\/\d{2})\s+NOTAM\s?[NRC]\b/g;
 export const QCODE_TEXT = {
   QRPCA: '비행금지구역 활성', QRRCA: '제한구역 활성', QRDCA: '위험구역 활성',
-  QWULW: '무인기 비행', QOBCE: '장애물 설치', QWPLW: '낙하산 강하',
+  QXXXX: '수기 주의 안내', QWULW: '무인기 비행', QOBCE: '장애물 설치', QWPLW: '낙하산 강하',
 };
 
 export function splitNotams(text) {

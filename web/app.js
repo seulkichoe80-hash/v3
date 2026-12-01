@@ -6,6 +6,7 @@ import { AREAS, AIRAC_NOTE } from './airspace.js';
 import { parseCoord, formatCoord, COORD_PLACEHOLDER } from './coords.js';
 import { splitNotams, parseNotam } from './notam.js';
 import { evaluate, GRADE_TEXT, dirText, SIGWX_TEXT, briefLine } from './judge.js';
+import { MANUAL_KINDS, MANUAL_MARK, buildManualNotam, nextManualId } from './manual_notam.js';
 import { TEMPLATES, ETC_CHECKS, ROUTE_HOSPS, CATS, titleOf, parseReq, parseTime, composeLoc, buildBrief, routeFill } from './brief.js';
 import { criteriaTable, art22Items } from './rules.js';
 
@@ -83,6 +84,7 @@ async function init() {
   $('usage-csv').addEventListener('click', downloadUsage);
   wireAmb();
   setupBrief();
+  setupManualNotam();
   setupSheets();
   setupExtras();
   document.querySelectorAll('.info-btn').forEach((b) => b.addEventListener('click', () => { const t = $(b.dataset.target); if (t) t.hidden = !t.hidden; }));
@@ -473,7 +475,8 @@ function slotSummary(text) {
   const expired = ok.every((n) => !n.endPerm && n.end && n.end < now);
   const n = ok[0];
   const until = n.endPerm ? 'PERM' : n.end ? kstStr(n.end, true) + '까지' : '';
-  return { t: `${n.id} ${n.qcodeText || ''} · ${until}${ok.length > 1 ? ` 외 ${ok.length - 1}건` : ''}${expired ? ' · 만료(삭제 권장)' : ''}`, cls: expired ? 'exp' : '' };
+  const man = n.raw.includes(MANUAL_MARK) ? '✍ ' : '';
+  return { t: `${man}${n.id} ${n.qcodeText || ''} · ${until}${ok.length > 1 ? ` 외 ${ok.length - 1}건` : ''}${expired ? ' · 만료(삭제 권장)' : ''}`, cls: expired ? 'exp' : '' };
 }
 
 function renderSlots() {
@@ -784,7 +787,7 @@ function render(r, ctx) {
   const rel = (n) => (n.relation === 'CROSS' ? (n.prohibited ? '비행금지구역 통과' : '경로 통과') : n.relation === 'BUFFER' ? '완충구역 통과' : n.relation === 'NEAR' ? `경로 ${n.distanceNm.toFixed(1)}NM 근접` : n.relation === 'CLEAR' ? `경로에서 ${n.distanceNm.toFixed(1)}NM` : '위치 해석 불가');
   // 경로상에 해당하는 NOTAM(통과·근접, 위치를 읽지 못한 것 포함)만 안내하고, 경로와 무관한 것은 접어 둔다
   const card = (n) => `<div class="n ${n.grade}">
-      <b>${esc(n.id || '해석 불가')}</b> ${esc(n.qcodeText || '')} · ${esc(rel(n))}
+      ${n.raw.includes(MANUAL_MARK) ? '<span class="mantag">수기</span> ' : ''}<b>${esc(n.id || '해석 불가')}</b> ${esc(n.qcodeText || '')} · ${esc(rel(n))}
       · ${n.activeDuringFlight === null ? '발효기간 해석 불가' : n.activeDuringFlight ? '<b>비행 시간대 발효</b>' : '비행 시간대 미발효'}
       <div>${esc(kstStr(n.start, true))} ~ ${n.endPerm ? 'PERM' : esc(kstStr(n.end, true))}${n.endEst ? ' (EST)' : ''} KST · ${esc(n.lower)}~${esc(n.upper)}
       ${n.geomSource === 'Q' ? ' · Q-line 기준(근사)' : ''}</div>
@@ -1297,4 +1300,48 @@ function setupBrief() {
     $('br-msg').textContent = '최근 브리핑을 불러왔습니다 — 고쳐서 [복사]하세요'; setTimeout(() => { $('br-msg').textContent = ''; }, 3000);
   });
   build(); drawRecent();
+}
+
+// ---------- ③ 수기 NOTAM 추가: 입력 → NOTAM 형식 글 → 빈 NOTAM 칸에 저장(이후는 붙여넣은 NOTAM과 같게 처리) ----------
+function setupManualNotam() {
+  const man = { place: null };
+  $('man-kind').innerHTML = MANUAL_KINDS.map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join('');
+  $('man-kind').value = 'info';
+  const kstIn = (d) => new Date(d.getTime() + 9 * 3600e3).toISOString().slice(0, 16);
+  const reset = () => { $('man-s').value = kstIn(new Date()); $('man-e').value = kstIn(new Date(Date.now() + 24 * 3600e3)); };
+  reset();
+  const pick = (pl) => {
+    const withAddr = (addr) => {
+      man.place = { name: pl.name, lat: pl.lat, lon: pl.lon, addr };
+      $('man-pick').textContent = `📍 ${composeLoc({ name: pl.typed ? (addr ? '' : '현장 좌표') : pl.name, addr: addr || '', lat: pl.lat, lon: pl.lon }, fmtNow())}`;
+    };
+    if (pl.typed && state.geocoder && state.kakao) {
+      state.geocoder.coord2Address(pl.lon, pl.lat, (res, st) => withAddr(st === state.kakao.services.Status.OK && res[0] ? (res[0].road_address || res[0].address).address_name : ''));
+    } else withAddr(pl.addr || '');
+  };
+  searchBox($('man-q'), $('man-results'), (pl) => { $('man-q').value = pl.typed ? '' : pl.name; pick(pl); });
+  $('man-add').addEventListener('click', async () => {
+    const msg = (t, bad) => { $('man-msg').textContent = t; $('man-msg').classList.toggle('bad', !!bad); };
+    try {
+      if (!man.place) throw new Error('장소(좌표)를 정하세요');
+      const i = (() => {                                       // 비어 있는 칸(저장도 안 된 칸) → 없으면 칸을 하나 늘림
+        for (let k = 1; k <= state.slotCount; k++) if (!($(`notam-${k}`)?.value || '').trim() && !(state.slots[k] || {}).savedText) return k;
+        if (state.slotCount < MAX_SLOTS) { state.slotCount++; return state.slotCount; }
+        return 0;
+      })();
+      if (!i) throw new Error('NOTAM 칸이 가득 찼습니다 — 만료된 칸을 삭제하세요');
+      const texts = Array.from({ length: state.slotCount }, (_, k) => $(`notam-${k + 1}`)?.value || '');
+      const text = buildManualNotam({
+        id: nextManualId(texts), kind: $('man-kind').value, center: man.place, radiusNm: $('man-r').value,
+        start: new Date($('man-s').value + ':00+09:00'), end: new Date($('man-e').value + ':00+09:00'),
+        text: $('man-t').value, permission: $('man-perm').checked, phone: $('man-tel').value,
+      });
+      renderSlots(); const ta = $(`notam-${i}`); ta.value = text;
+      state.slots[i] = { ...(state.slots[i] || {}), text };
+      await saveSlot(i, text); renderSlots();
+      state.openSlots.add(i); renderSlots();
+      msg(`${CIRCLED[i - 1]}번 칸에 추가했습니다 — 지도와 판정에 반영됩니다`);
+      man.place = null; $('man-pick').textContent = '장소를 고르면 여기에 좌표가 표시됩니다'; $('man-q').value = ''; $('man-t').value = ''; $('man-perm').checked = false; $('man-tel').value = ''; reset();
+    } catch (e) { msg(e.message, true); }
+  });
 }

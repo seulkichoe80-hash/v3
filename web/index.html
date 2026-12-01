@@ -116,6 +116,21 @@
     <p class="hint" id="notam-mode"></p>
     <div id="notam-slots"></div>
     <button id="notam-add" type="button" class="ghost">+ 칸 추가</button>
+    <details class="manbox" id="man-box">
+      <summary>✍ 수기 NOTAM 추가 <small>(xNotam에 없는 구역·제한을 직접 입력)</small></summary>
+      <div class="man-grid">
+        <label>종류 <select id="man-kind"></select></label>
+        <label>반경(NM) <input id="man-r" type="number" min="0.1" max="99" step="0.1" value="1"></label>
+        <label class="wide">장소 <span class="in"><input id="man-q" type="search" placeholder="장소·주소 검색 또는 좌표 (예: 37.28, 127.04)" autocomplete="off"><ul class="results" id="man-results"></ul></span></label>
+        <p class="man-pick wide" id="man-pick">장소를 고르면 여기에 좌표가 표시됩니다</p>
+        <label>시작(KST) <input id="man-s" type="datetime-local"></label>
+        <label>종료(KST) <input id="man-e" type="datetime-local"></label>
+        <label class="wide">내용 <input id="man-t" type="text" placeholder="예: 산불 진화 헬기 작전 구역" autocomplete="off"></label>
+        <label class="inline"><input type="checkbox" id="man-perm"> 사전 허가 필요</label>
+        <label>연락처 <input id="man-tel" type="text" placeholder="02-000-0000 (선택)" autocomplete="off"></label>
+      </div>
+      <div class="rowbtns"><button type="button" id="man-add" class="run">NOTAM 칸에 추가</button><span class="hint" id="man-msg" role="status"></span></div>
+    </details>
     <a class="ext" href="https://aim.koca.go.kr/xNotam/index.do?type=search2&amp;language=ko_KR" target="_blank" rel="noopener">xNotam 열기 ↗</a>
 
     </div>
