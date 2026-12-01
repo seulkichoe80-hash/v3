@@ -1346,21 +1346,46 @@ function cctvKind(c) {                                         // 주소 모양�
   return 'link';
 }
 function cctvClear() { CCTV.ov.forEach((o) => o.setMap(null)); CCTV.ov = []; }
+let hlsLib = null;
+function loadHls() {                                          // hls.js는 처음 재생할 때만 불러온다(Chrome·Edge는 HLS를 직접 재생하지 못함)
+  if (window.Hls) return Promise.resolve(window.Hls);
+  if (hlsLib) return hlsLib;
+  hlsLib = new Promise((res, rej) => { const s = document.createElement('script'); s.src = '/web/vendor/hls.min.js'; s.onload = () => res(window.Hls); s.onerror = () => rej(new Error('hls')); document.head.appendChild(s); });
+  return hlsLib;
+}
+function cctvStop() { if (CCTV.hls) { try { CCTV.hls.destroy(); } catch { /* 무시 */ } CCTV.hls = null; } }
 function cctvShow(i) {
   const c = CCTV.items[i], pop = $('cctv-pop'); if (!c) return;
+  cctvStop();                                                   // 동시 스트리밍 제한이 있어 한 번에 한 영상만 재생
   const kind = cctvKind(c), u = esc(c.url);
   const player = kind === 'img' ? `<img src="${u}" alt="${esc(c.name)} CCTV 화면" referrerpolicy="no-referrer">`
-    : kind === 'video' ? `<video src="${u}" controls autoplay muted playsinline></video>`
-    : kind === 'hls' && document.createElement('video').canPlayType('application/vnd.apple.mpegurl') ? `<video src="${u}" controls autoplay muted playsinline></video>` : '';
+    : kind === 'video' || kind === 'hls' ? '<video id="cctv-video" controls autoplay muted playsinline></video>' : '';
   pop.hidden = false;
   pop.innerHTML = `<button type="button" class="ms-x" id="cctv-close" aria-label="닫기">×</button><b>${esc(c.name)}</b>
-    <small>${esc(c.road || '')}${c.time ? ' · ' + esc(c.time) : ''}</small>${player}
+    <small>${esc(c.road || '')}${c.time ? ' · ' + esc(c.time) : ''}</small>${player}<small id="cctv-status"></small>
     <a href="${u}" target="_blank" rel="noopener noreferrer">새 창에서 영상 열기 ↗</a>
-    <small class="cctv-src">출처: 국토교통부 국가교통정보센터 · 참고용(판정에 쓰이지 않음)</small>`;
-  $('cctv-close').addEventListener('click', () => { pop.hidden = true; pop.innerHTML = ''; });
+    <small class="cctv-src">출처: 국토교통부 국가교통정보센터 · 참고용(판정에 쓰이지 않음) · 영상 주소는 24시간만 유효</small>`;
+  $('cctv-close').addEventListener('click', () => { cctvStop(); pop.hidden = true; pop.innerHTML = ''; });
+  const v = $('cctv-video'), st = $('cctv-status'); if (!v) return;
+  const fail = (t) => { st.textContent = t; };
+  if (kind === 'video') { v.src = c.url; v.addEventListener('error', () => fail('영상을 재생하지 못했습니다 — 아래 링크로 열어 보세요')); return; }
+  st.textContent = '영상 연결 중…';
+  v.addEventListener('playing', () => { st.textContent = ''; });
+  if (v.canPlayType('application/vnd.apple.mpegurl')) { v.src = c.url; v.addEventListener('error', () => fail('영상을 재생하지 못했습니다 — 아래 링크로 열어 보세요')); return; }
+  loadHls().then((Hls) => {
+    if (!Hls || !Hls.isSupported()) throw new Error('unsupported');
+    const h = new Hls({ enableWorker: false, lowLatencyMode: false });
+    CCTV.hls = h; h.loadSource(c.url); h.attachMedia(v);
+    h.on(Hls.Events.ERROR, (_e, d) => { if (d && d.fatal) { fail('영상을 재생하지 못했습니다 — 아래 링크로 열어 보세요'); cctvStop(); } });
+  }).catch(() => fail('이 브라우저에서는 화면 안 재생이 안 됩니다 — 아래 링크로 열어 보세요'));
 }
 async function cctvLoad() {
   if (!CCTV.on || !state.map || !state.kakao) return;
+  if (CCTV.busy) { CCTV.again = true; return; }                // 조회 중에 또 움직이면 끝난 뒤 한 번만 다시
+  CCTV.busy = true;
+  try { await cctvLoadOnce(); } finally { CCTV.busy = false; if (CCTV.again) { CCTV.again = false; setTimeout(cctvLoad, 300); } }
+}
+async function cctvLoadOnce() {
   const btn = $('cctv-btn'), my = ++CCTV.seq;
   const say = (text, tip) => { btn.textContent = text; btn.title = tip || '고속도로·국도 CCTV를 지도에 표시'; };
   try {
@@ -1372,7 +1397,7 @@ async function cctvLoad() {
       api(`/api/cctv?${q}&road=${r}`).then(async (x) => { const d = await x.json().catch(() => ({})); return { r, d: x.ok ? d : { ok: false, items: [], note: d.error || `HTTP ${x.status}` } }; }),
       new Promise((res) => setTimeout(() => res({ r, d: { ok: false, items: [], note: '응답 시간 초과(15초)' } }), 15000)),
     ]).catch((e) => ({ r, d: { ok: false, items: [], note: '조회 실패: ' + (e && e.message ? e.message : e) } }));
-    const rs = await Promise.all(['ex', 'its'].map(one));
+    const rs = []; for (const r of ['ex', 'its']) rs.push(await one(r));      // 같은 키로 동시에 요청하면 ITS가 거부해서 차례로 조회
     if (my !== CCTV.seq || !CCTV.on) return;                   // 그 사이 지도가 또 움직였거나 꺼짐
     CCTV.items = rs.flatMap(({ r, d }) => (d.items || []).map((it) => ({ ...it, road: r === 'ex' ? '고속도로' : '국도' })));
     cctvClear();
@@ -1392,11 +1417,11 @@ function setupCctv() {
   btn.hidden = !state.cctv;
   btn.addEventListener('click', () => {
     CCTV.on = !CCTV.on; btn.classList.toggle('on', CCTV.on); btn.setAttribute('aria-pressed', CCTV.on ? 'true' : 'false');
-    if (CCTV.on) { cctvLoad(); } else { cctvClear(); CCTV.items = []; $('cctv-pop').hidden = true; btn.textContent = '📹 CCTV'; }
+    if (CCTV.on) { cctvLoad(); } else { cctvStop(); cctvClear(); CCTV.items = []; $('cctv-pop').hidden = true; btn.textContent = '📹 CCTV'; }
   });
 }
 function cctvAttach() {                                        // 지도가 준비되면 이동·확대가 멈출 때마다 다시 조회
   if (!state.kakao || !state.map || CCTV.attached) return;
   CCTV.attached = true;
-  state.kakao.event.addListener(state.map, 'idle', () => { clearTimeout(CCTV.timer); CCTV.timer = setTimeout(cctvLoad, 600); });
+  state.kakao.event.addListener(state.map, 'idle', () => { clearTimeout(CCTV.timer); CCTV.timer = setTimeout(cctvLoad, 1200); });
 }

@@ -17,8 +17,8 @@ CSP = ("default-src 'self'; "
        "script-src 'self' 'unsafe-eval' https://dapi.kakao.com https://*.kakaocdn.net https://*.daumcdn.net; "
        "style-src 'self' 'unsafe-inline' https://*.kakaocdn.net; "
        "img-src 'self' data: blob: https:; "
-       "media-src 'self' https:; "
-       "connect-src 'self' https://dapi.kakao.com https://*.kakaocdn.net https://*.daumcdn.net; "
+       "media-src 'self' blob: https:; "
+       "connect-src 'self' https://dapi.kakao.com https://*.kakaocdn.net https://*.daumcdn.net https://*.ktict.co.kr; "
        "font-src 'self' data: https://*.kakaocdn.net; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'")
 SECURITY_HEADERS = {
     CSP_HEADER_NAME: CSP,
@@ -139,7 +139,7 @@ def handle_api(method, path, headers, body, *, client, config, kakao_js_key, acc
                 raise ValueError
         except (KeyError, ValueError, IndexError):
             return _json(400, {'error': '좌표 범위 오류(가로·세로 3도 이하)'})
-        return _json(200, cctv_list(its_key, bb, path_q.get('road', ['ex'])[0], path_q.get('ctype', ['1'])[0]))
+        return _json(200, cctv_list(its_key, bb, path_q.get('road', ['ex'])[0], path_q.get('ctype', ['4'])[0]))
     if path == '/api/usage':
         return _usage(method, path_q, body, notam_store)
     if method == 'GET' and path.startswith('/api/raw/'):

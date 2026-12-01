@@ -92,7 +92,7 @@ await page.route('**/api/cctv?*', (route) => {
   const u = new URL(route.request().url()), ex = u.searchParams.get('road') === 'ex';
   route.fulfill({ json: { ok: true, items: ex
     ? [{ name: '경부선 판교', url: 'https://cctv.example/a.jpg', lat: 37.4, lon: 127.1, format: 'JPEG', time: '20261201120000' }, { name: '중부선 하남', url: 'http://cctv.example/b.m3u8', lat: 37.45, lon: 127.2, format: 'HLS', time: '' }]
-    : [{ name: '국도 3호선', url: 'https://cctv.example/c.m3u8', lat: 37.35, lon: 127.0, format: 'HLS', time: '' }] } });
+    : [{ name: '국도 3호선', url: 'https://cctvsec.ktict.co.kr/c.m3u8', lat: 37.35, lon: 127.0, format: 'HLS', time: '' }] } });
 });
 if (!(await page.isVisible('#cctv-btn'))) fail('CCTV 버튼이 키가 있을 때 보여야 함');
 await page.click('#cctv-btn'); await page.waitForFunction(() => /확대 필요/.test(document.querySelector('#cctv-btn').textContent), null, { timeout: 3000 }).catch(() => fail('범위가 넓으면 확대 안내'));
@@ -103,6 +103,9 @@ if (dots !== 3) fail('CCTV 점 3개여야 함: ' + dots);
 const clickDot = (n) => page.evaluate((n) => window.__kk.filter((x) => x.o && x.o.content instanceof HTMLElement && x.o.content.className === 'cctv-dot')[n].o.content.click(), n);
 await clickDot(0); if (!(await page.locator('#cctv-pop img[src="https://cctv.example/a.jpg"]').count()) || !/경부선 판교/.test(await page.textContent('#cctv-pop'))) fail('https 이미지는 팝업 안에서 보여야 함');
 await clickDot(1); if (await page.locator('#cctv-pop img, #cctv-pop video').count()) fail('http 스트림은 화면 안에 넣지 않고 링크만'); if (!(await page.locator('#cctv-pop a[href^="http://cctv.example/b.m3u8"]').count())) fail('새 창 링크');
+await clickDot(2); if ((await page.locator('#cctv-pop video').count()) !== 1 || !(await page.locator('#cctv-pop a[href^="https://cctvsec.ktict.co.kr/c.m3u8"]').count())) fail('https HLS는 video 요소로 재생을 시도하고 링크도 있어야 함');
+await page.evaluate(() => { HTMLMediaElement.prototype.canPlayType = () => ''; }); await clickDot(2);      // 직접 재생이 안 되는 브라우저(예전 Chrome·Edge)를 흉내: hls.js를 불러와 재생해야 함
+await page.waitForFunction(() => window.Hls !== undefined, null, { timeout: 8000 }).catch(() => fail('HLS를 직접 못 읽는 브라우저에서는 hls.js를 불러와야 함'));
 await page.click('#cctv-close'); if (await page.isVisible('#cctv-pop')) fail('팝업 닫기');
 await page.click('#cctv-btn'); if ((await page.textContent('#cctv-btn')).trim() !== '📹 CCTV') fail('끄면 원래 글자');
 // 조회 실패·결과 없음일 때는 이유를 화면에 보여 준다
