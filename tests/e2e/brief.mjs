@@ -62,7 +62,7 @@ await page.waitForFunction(() => document.querySelector('#taf-timeline tr.fly'),
 await page.click('#sheet-tab-4');
 if (await page.isDisabled('#br-result')) fail('판단 후에는 [판단 결과 넣기] 활성');
 await page.check('#br-result'); out = await page.inputValue('#br-out'); if (!/※ 판단\(조언용\): 기상 .+NM \d+분/.test(out)) fail('판단 결과 한 줄: ' + out);
-await page.click('#br-copy'); await page.waitForSelector('#br-recent:not([hidden]) li');
+await page.click('#br-copy'); await page.waitForFunction(() => { try { return /판단\(조언용\)/.test((JSON.parse(localStorage.getItem('heliwx.briefs')) || [])[0].text); } catch { return false; } }, null, { timeout: 5000 }).catch(() => fail('복사한 전송문이 최근 목록에 저장되지 않음'));
 await page.reload(); await page.waitForSelector('#map-off:not([hidden])'); await page.click('#sheet-tab-4');
 if (!(await page.locator('#br-recent li').count())) fail('최근 브리핑이 새로고침 뒤에도 보여야 함');
 await page.click('#br-recent li button'); if (!/판단\(조언용\)/.test(await page.inputValue('#br-out'))) fail('최근 브리핑 불러오기');
