@@ -142,6 +142,8 @@ def handle_api(method, path, headers, body, *, client, config, kakao_js_key, acc
         return _json(200, cctv_list(its_key, bb, path_q.get('road', ['ex'])[0], path_q.get('ctype', ['4'])[0]))
     if path == '/api/usage':
         return _usage(method, path_q, body, notam_store)
+    if path == '/api/feedback' or path.startswith('/api/feedback/'):
+        return _feedback(method, path, path_q, body, notam_store)
     if method == 'GET' and path.startswith('/api/raw/'):
         from .kma import ENDPOINTS
         kind = path[len('/api/raw/'):]
@@ -205,6 +207,42 @@ def _notams(method, path, body, store):
         else:
             return _json(405, {'error': 'method'})
         return _json(200, {'ok': True})
+    except ValueError as e:
+        return _json(400, {'error': str(e)})
+    except Exception as e:
+        return _json(502, {'error': f'공유 저장소 오류: {type(e).__name__}'})
+
+
+def _feedback(method, path, q, body, store):
+    """의견·오류 신고. POST=접수, GET ?id=번호 → 처리 상태, GET ?format=csv → 전체(운영자), PUT /api/feedback/번호 {status, reply} → 상태 변경(운영자)."""
+    if store is None:
+        return _json(503, {'error': '공유 저장소가 연결되지 않아 접수할 수 없습니다'})
+    try:
+        if method == 'POST':
+            d = json.loads(body[:8000] or b'{}')
+            rec = store.fb_add(d)
+            return _json(200, {'ok': True, 'id': rec['id'], 'status': rec['status']})
+        if method == 'GET':
+            fid = q.get('id', [''])[0]
+            if fid:
+                r = store.fb_get(fid)
+                if r is None:
+                    return _json(404, {'error': '접수 번호를 찾을 수 없습니다'})
+                return _json(200, {'id': r['id'], 'status': r['status'], 'reply': r.get('reply', ''), 't': r['t'], 'kind': r['kind']})
+            if q.get('format', [''])[0] == 'csv':
+                import io
+                buf = io.StringIO(); wr = csv.writer(buf)
+                wr.writerow(['접수번호', '접수시각(UTC)', '구분', '내용', '화면 버전', '판정', '처리상태', '답변'])
+                for r in store.fb_list():
+                    wr.writerow([("'" + str(v) if str(v)[:1] in ('=', '+', '-', '@') else v) for v in
+                                 (r['id'], r['t'], r['kind'], r['text'], r.get('ver', ''), r.get('overall', ''), r['status'], r.get('reply', ''))])
+                return 200, {'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="feedback.csv"', 'Cache-Control': 'no-store', **SECURITY_HEADERS}, ('\ufeff' + buf.getvalue()).encode('utf-8')
+            return _json(400, {'error': 'id 또는 format=csv 필요'})
+        if method == 'PUT' and path.startswith('/api/feedback/'):
+            d = json.loads(body[:2000] or b'{}')
+            r = store.fb_set(path.rsplit('/', 1)[1], str(d.get('status', '')), d.get('reply', ''))
+            return _json(200, {'ok': True, 'id': r['id'], 'status': r['status']})
+        return _json(405, {'error': 'method'})
     except ValueError as e:
         return _json(400, {'error': str(e)})
     except Exception as e:

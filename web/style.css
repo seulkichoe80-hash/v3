@@ -451,3 +451,14 @@ details.faroff .n { opacity: .75; }
 .cctvpop[hidden] { display: none; } .cctvpop small { display: block; color: #555; margin: 2px 0 6px; } .cctvpop img, .cctvpop video { width: 100%; border-radius: 6px; background: #000; margin: 4px 0; }
 .cctvpop a { display: inline-block; margin-top: 2px; font-weight: 700; } .cctvpop .cctv-src { margin-top: 6px; font-size: 11px; }
 @media (max-width: 760px) { .cctvbtn { top: 96px; } }
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.autolabel { font-weight: 600; color: #4a5a6a; margin-left: 6px; }
+.run-note { margin: 4px 0 0; font-size: 12px; color: #4a5a6a; }
+.overall .lab { opacity: 1; color: #1b2733; }
+.req { font-size: 11px; font-weight: 700; border-radius: 8px; padding: 0 6px; margin-left: 4px; border: 1px solid currentColor; }
+.req.must { color: #a3150f; } .req.opt { color: #4a5a6a; }
+.privacy { flex-basis: 100%; margin-top: 6px; } .privacy ul { margin: 6px 0; padding-left: 18px; } .privacy li { margin: 3px 0; }
+.fb label { display: block; margin: 6px 0; } .fb textarea { width: 100%; } .fb .hint { margin: 4px 0; }
+.result-note { margin: 10px 0 0; font-size: 12.5px; color: #4a5a6a; }
+.br-err { display: block; color: #a3150f; font-size: 12px; }
+abbr[title] { text-decoration: underline dotted; cursor: help; }

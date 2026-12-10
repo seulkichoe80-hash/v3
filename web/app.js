@@ -6,11 +6,24 @@ import { AREAS, AIRAC_NOTE } from './airspace.js';
 import { parseCoord, formatCoord, COORD_PLACEHOLDER } from './coords.js';
 import { splitNotams, parseNotam, memoLine } from './notam.js';
 import { evaluate, GRADE_TEXT, dirText, SIGWX_TEXT, briefLine } from './judge.js';
-import { TEMPLATES, ETC_CHECKS, ROUTE_HOSPS, CATS, titleOf, parseReq, parseTime, composeLoc, buildBrief, routeFill, routeSend } from './brief.js';
+import { TEMPLATES, ETC_CHECKS, ROUTE_HOSPS, CATS, titleOf, parseReq, parseTime, composeLoc, buildBrief, routeFill, routeSend, sensitiveHint } from './brief.js';
 import { criteriaTable, art22Items } from './rules.js';
 
 const $ = (id) => document.getElementById(id);
 const KINDS = ['metar', 'taf', 'asos', 'aws', 'warn', 'lightning', 'sigwx'];
+const GLOSS = { METAR: '정시 항공기상관측 보고', TAF: '공항 예보', NOTAM: '항공고시보', ASOS: '종관기상관측', AWS: '자동기상관측', SIGWX: '중요기상예보', AMSL: '평균해면 기준 고도', SFC: '지표면', GND: '지표', UNL: '제한 없음' };
+const abbr = (h) => h.replace(/\b(METAR|TAF|NOTAM|ASOS|AWS|SIGWX|AMSL|SFC|GND|UNL)\b/g, (m) => `<abbr title="${GLOSS[m]}">${m}</abbr>`);   // 약어에 쉬운 풀이(UJ 4-2-d)
+const SRC_LINK = [[/^(METAR|TAF)/, 'https://amo.kma.go.kr/'], [/저고도|SIGWX/, 'https://amo.kma.go.kr/'], [/^(ASOS|AWS)|낙뢰/, 'https://www.weather.go.kr/'], [/특보/, 'https://www.weather.go.kr/w/special-report/overall.do'], [/xNotam/i, 'https://aim.koca.go.kr/xNotam/index.do?type=search2&language=ko_KR']];
+const srcLink = (src) => { const m = SRC_LINK.find(([re]) => re.test(src)); return m ? ` <a href="${m[1].replace(/&/g, '&amp;')}" target="_blank" rel="noopener" aria-label="${esc(src)} 공식 사이트에서 원문 확인(새 창)">원문 ↗</a>` : ''; };
+// 시스템 문구 대신 쉬운 말로(UJ 3-4-b·4-5-c). 상세는 콘솔에만 남긴다.
+function friendlyError(e) {
+  const m = String((e && e.message) || e || '');
+  console.error('판단 오류:', e);
+  if (/Failed to fetch|NetworkError|Load failed|network/i.test(m)) return '서버에 연결하지 못했습니다';
+  if (/429|너무 많/.test(m)) return '요청이 많아 잠시 막혔습니다. 잠시 뒤 다시 시도하세요';
+  if (/401|접속코드/.test(m)) return '접속코드가 필요합니다';
+  return '처리 중 문제가 생겼습니다';
+}
 const KIND_TEXT = { metar: 'METAR', taf: 'TAF', asos: 'ASOS 지상관측', aws: 'AWS', warn: '기상특보', lightning: '낙뢰', sigwx: '저고도 중요기상' };
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const kstStr = (d, withDate = false) => {
@@ -52,7 +65,7 @@ function askCode() {
   });
 }
 
-const state = { config: null, kakao: null, map: null, geocoder: null, placeSvc: null, overlays: [], last: null, clickTarget: 'to', notamShared: false, slots: {}, slotCount: 3, openSlots: new Set(), favs: [], placesShared: false,
+const state = { config: null, kakao: null, map: null, geocoder: null, placeSvc: null, overlays: [], last: null, clickTarget: 'to', notamShared: false, slots: {}, slotCount: 3, runId: 0, prev: null, lastTime: null, openSlots: new Set(), favs: [], placesShared: false,
   points: [{ role: 'from', name: '', lat: null, lon: null, text: '', stayMin: 0 }, { role: 'to', name: '', lat: null, lon: null, text: '', stayMin: 0 }] };
 
 // ---------- 시작 ----------
@@ -86,6 +99,7 @@ async function init() {
   setupCctv();
   setupSheets();
   setupExtras();
+  setupGuideline();
   document.querySelectorAll('.info-btn').forEach((b) => b.addEventListener('click', () => { const t = $(b.dataset.target); if (t) t.hidden = !t.hidden; }));
   refreshUsage();
   $('cruise').value = cc.config.cruiseKt; $('prep').value = (cc.config.dispatch || {}).heliPrepMin ?? 15;
@@ -180,7 +194,7 @@ function renderPoints() {
       ? `<select id="pt-${k}-base" aria-label="출발 기지"><option value="">기지 선택</option>${state.config.bases.map((b, j) => `<option value="${j}">${esc(b.name)}</option>`).join('')}</select>` : '';
     const tools = p.role === 'via' ? `<div class="tools">체류 <input id="pt-${k}-stay" class="stay" type="number" min="0" max="600" step="5" value="${p.stayMin || 0}" aria-label="체류시간(분)">분
         <button type="button" data-act="dup" data-i="${i}" aria-label="복제" title="이 경유지를 바로 아래에 복제">복제</button><button type="button" data-act="up" data-i="${i}" aria-label="위로">▲</button><button type="button" data-act="down" data-i="${i}" aria-label="아래로">▼</button><button type="button" data-act="del" data-i="${i}">삭제</button></div>` : '';
-    return `<fieldset class="place ${p.role}" data-i="${i}"><legend>${roleLabel(k)}</legend>${base}
+    return `<fieldset class="place ${p.role}" data-i="${i}"><legend>${roleLabel(k)}<span class="req ${p.role === 'via' ? 'opt' : 'must'}">${p.role === 'via' ? '선택' : '필수'}</span></legend>${base}
       <div class="search"><input id="pt-${k}-q" type="search" placeholder="장소 검색" autocomplete="off"><ul class="results" id="pt-${k}-results"></ul></div>
       <div class="row coord-only"><input id="pt-${k}-name" placeholder="이름 (좌표로 입력할 때)" value="${esc(p.name)}"></div>
       <div class="loc" id="pt-${k}-loc">${Number.isFinite(p.lat) ? `${esc(p.name || '')} (${p.lat.toFixed(4)}, ${p.lon.toFixed(4)})` : '위치 미지정 — 검색 후 Enter 또는 지도 클릭'}</div>
@@ -670,7 +684,7 @@ function renderDataStatus(meta) {
   const tip = rows.map((r) => `${r.label} ${r.txt}`).join(' · ');
   const oldest = Math.max(0, ...ok.map((r) => r.age || 0));
   $('data-status').innerHTML = '<span class="ds-t">기상 자료</span>'
-    + trouble.map((r) => `<span class="ds ${r.cls}">${esc(r.label)} ${esc(r.txt)}</span>`).join('')
+    + trouble.map((r) => `<span class="ds ${r.cls}">${abbr(esc(r.label))} ${esc(r.txt)}</span>`).join('')
     + (ok.length ? `<span class="ds ok" title="${esc(tip)}">${trouble.length ? `나머지 ${ok.length}종` : `${ok.length}종 모두`} 최신${oldest >= 1 ? ` (최대 ${oldest}분 전)` : ''}</span>` : '');
 }
 let oldTimer = null;
@@ -714,13 +728,21 @@ async function checkVersion() {
   } catch { /* 확인 실패는 무시 */ }
 }
 
+// 지도를 볼 수 없는 이용자를 위한 요약 글(UJ 4-2-f)
+function mapSummaryText(result, pts) {
+  const r = (result && result.rows) || [];
+  const zones = r.filter((x) => /비행(금지|제한)구역/.test(x.item) && x.grade !== 'GREEN').map((x) => x.item + ' ' + x.value);
+  const nt = ((result && result.notams) || []).filter((n) => n.inScope && n.center).length;
+  return `지도 요약: ${pts.map((p) => p.name).join(' → ')}, 거리 ${result.distanceNm}NM. 지도에 표시된 NOTAM ${nt}건. ${zones.length ? '경로와 관련된 공역: ' + zones.join(', ') + '.' : '경로와 관련된 비행금지·제한구역 없음.'} 자세한 값은 근거 표와 항공고시보 목록에 글로 있습니다.`;
+}
 // ---------- 실행 ----------
 async function run() {
   const { pts, bad } = readyPoints();
   if (bad.length) { $('run-msg').textContent = `좌표가 없거나 형식이 틀린 지점: ${bad.join(', ')}`; return; }
   const from = pts[0], to = pts[pts.length - 1];
   const amb = ambPoints(pts);
-  $('run').disabled = true; $('run-msg').textContent = '기상자료 수집 중…';
+  const rid = ++state.runId;
+  $('run').disabled = true; $('run-cancel').hidden = false; $('run-msg').textContent = '1/2 기상자료·길찾기 수집 중…';
   checkVersion();
   try {
     const [settled, rr, road] = await Promise.all([
@@ -728,6 +750,8 @@ async function run() {
       routeRegions(pts).catch(() => ({ regions: [], seaPoints: 0, available: false })),
       (amb.from && amb.to ? api(`/api/drive?olat=${amb.from.lat}&olon=${amb.from.lon}&dlat=${amb.to.lat}&dlon=${amb.to.lon}`).then((r) => (r.ok ? r.json() : null)).catch(() => null) : Promise.resolve(null)),
     ]);
+    if (rid !== state.runId) return;                          // [취소]를 누름
+    $('run-msg').textContent = '2/2 NOTAM·공역 확인과 판정 계산 중…';
     const data = {}, dataStatus = {}, warns = [], meta = [];
     settled.forEach((s, i) => {
       const k = KINDS[i];
@@ -765,21 +789,25 @@ async function run() {
     tp.ambRoute = amb.from && amb.to ? `${amb.from.name} → ${amb.to.name}` : '';
     result.transport = tp;
     result.reportText += ' | ' + transportLine(tp) + ` | 조회 ${kstStr(new Date(), true)} KST`;
-    state.last = { result, data, pts };
+    if (state.last) state.prev = { time: state.lastTime, text: state.last.result.reportText };   // 이전 결과 보존(UJ 5-1-d)
+    state.last = { result, data, pts }; state.lastTime = new Date();
     $('map-click-on').checked = false;     // 판단 실행 후에는 지도를 눌러도 출발·목적지가 바뀌지 않게 잠금
     renderTransport(tp);
     render(result, { isNight, isSea, warns });
     renderHeadline(result, tp); renderDataStatus(meta); startOldWatch(); saveRoute(pts);
     drawMap(result, data, pts);
     $('run-msg').textContent = `판단 완료 ${kstStr(new Date())}`;
+    $('result-live').textContent = `판단 완료. 기상 기준 판정 ${GRADE_TEXT[result.overall]}. 공역·NOTAM 주의 ${result.cautions.length}건. ${tp.text}`;
+    $('map-summary').textContent = mapSummaryText(result, pts);
+    if (state.prev) { $('prev-wrap').hidden = false; $('prev-time').textContent = `(${kstStr(state.prev.time)} KST)`; $('prev-text').value = state.prev.text; }
     const entry = { time: new Date().toISOString(), from: from.name, to: to.name, via: pts.slice(1, -1).map((p) => p.name).join(' / '), distanceKm: result.distanceKm, overall: result.overall };
     store.set(HIST_KEY, [entry, ...store.get(HIST_KEY, [])].slice(0, 5000));
     showHistoryCount();
     logUsage(entry);
     if (state.serverLog) api('/api/log', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(entry) }).catch(() => {});
   } catch (e) {
-    $('run-msg').textContent = '오류: ' + e.message + ' — 하단 수동 확인 링크를 이용하세요.';
-  } finally { $('run').disabled = false; }
+    $('run-msg').textContent = `판단을 완료하지 못했습니다 — ${friendlyError(e)}. 다시 시도하거나 하단 수동 확인 링크를 이용하세요.`;
+  } finally { if (rid === state.runId) { $('run').disabled = false; $('run-cancel').hidden = true; } }
 }
 
 // ---------- 표시 ----------
@@ -801,9 +829,10 @@ function render(r, ctx) {
     <td data-l="출발">${esc(kstStr(l.departUtc))}${i > 0 && r.points[i].stayMin ? ` <small>(체류 ${r.points[i].stayMin}분)</small>` : ''}</td><td data-l="도착">${esc(kstStr(l.arriveUtc))}</td></tr>`).join('') : '';
 
   $('rows').innerHTML = r.rows.map((x) => `<tr class="${x.grade}">
-    <td data-l="구간">${esc(x.segment)}</td><td data-l="항목">${esc(x.item)}</td><td data-l="값">${esc(x.value)}</td><td data-l="기준">${esc(x.limit)}</td>
+    <td data-l="구간">${esc(x.segment)}</td><td data-l="항목">${abbr(esc(x.item))}</td><td data-l="값">${abbr(esc(x.value))}</td><td data-l="기준">${esc(x.limit)}</td>
     <td data-l="판정"><span class="badge ${x.grade}">${esc(x.ops ? (x.grade === 'NA' ? '확인 필요' : x.grade === 'GREEN' ? '해당 없음' : '주의') : GRADE_TEXT[x.grade])}</span>${x.note ? `<div class="note">${esc(x.note)}</div>` : ''}</td>
-    <td class="note" data-l="출처">${esc(x.source)}${x.obsTime ? ' · ' + esc(kstStr(x.obsTime)) : ''}</td></tr>`).join('');
+    <td class="note" data-l="출처">${abbr(esc(x.source))}${x.obsTime ? ' · ' + esc(kstStr(x.obsTime)) : ''}${srcLink(x.source)}</td></tr>`).join('');
+  $('rows-time').textContent = `(조회 ${kstStr(new Date())} KST · 자료별 관측 시각은 출처 칸)`;
 
   $('wind').innerHTML = r.wind.map((w) => `<div class="card"><small>${esc(w.segment)} · ${esc(w.name)}</small>
     <div class="v">${w.windMs === null ? '-' : `<span class="arrow" style="transform:rotate(${(w.windDir ?? 0) + 180}deg)">↑</span> ${esc(dirText(w.windDir))} ${esc(w.windMs)}m/s <small>(${esc(w.windKt)}kt)</small>`}</div>
@@ -893,7 +922,7 @@ function transportLine(tp) {
 }
 function renderTransport(tp) {
   const el = $('transport'); el.hidden = false;
-  const bar = (parts) => { const t = parts.reduce((a, [, v]) => a + v, 0) || 1; return `<div class="bar">${parts.map(([c, v]) => `<i class="${c}" style="width:${(v / t) * 100}%"></i>`).join('')}</div>`; };
+  const bar = (parts) => { const t = parts.reduce((a, [, v]) => a + v, 0) || 1; return `<div class="bar" aria-hidden="true">${parts.map(([c, v]) => `<i class="${c}" style="width:${(v / t) * 100}%"></i>`).join('')}</div>`; };
   const maxT = Math.max(tp.heli.totalMin, tp.amb ? tp.amb.totalMin : 0) || 1;
   const heli = `<div class="tcard ${tp.verdict === 'HELI' ? 'win' : ''}"><div>헬기</div><b class="big">${tp.heli.totalMin}분</b>
       <div style="width:${(tp.heli.totalMin / maxT) * 100}%">${bar([['p', tp.heli.prepMin], ['f', tp.heli.flightMin]])}</div>
@@ -931,14 +960,20 @@ function ambPoints(pts) {
 const SHEET_KEY = 'heliwx.sheet';
 function showSheet(n) {
   n = String(n);
-  document.querySelectorAll('.sheet-tab').forEach((b) => { const on = b.dataset.sheet === n; b.classList.toggle('on', on); b.setAttribute('aria-selected', on ? 'true' : 'false'); });
+  document.querySelectorAll('.sheet-tab').forEach((b) => { const on = b.dataset.sheet === n; b.classList.toggle('on', on); b.setAttribute('aria-selected', on ? 'true' : 'false'); b.tabIndex = on ? 0 : -1; });
   document.querySelectorAll('.sheet').forEach((d) => { d.hidden = d.id !== 'sheet-' + n; });
   if (n === '4' && state.briefSync) state.briefSync();
   const rb = $('runbar'); if (rb) rb.hidden = n === '4';          // 임무브리핑에는 판단 실행 줄이 필요 없음
   try { sessionStorage.setItem(SHEET_KEY, n); } catch { /* 저장 불가여도 동작 */ }
 }
 function setupSheets() {
-  document.querySelectorAll('.sheet-tab').forEach((b) => b.addEventListener('click', () => showSheet(b.dataset.sheet)));
+  const tabs = [...document.querySelectorAll('.sheet-tab')];
+  tabs.forEach((b) => b.addEventListener('click', () => showSheet(b.dataset.sheet)));
+  $('sheet-tab-1').parentElement.addEventListener('keydown', (e) => {   // 탭은 방향키·Home·End로 이동(UJ 2-4-a)
+    const i = tabs.indexOf(document.activeElement); if (i < 0) return;
+    const j = e.key === 'ArrowRight' ? (i + 1) % tabs.length : e.key === 'ArrowLeft' ? (i + tabs.length - 1) % tabs.length : e.key === 'Home' ? 0 : e.key === 'End' ? tabs.length - 1 : -1;
+    if (j < 0) return; e.preventDefault(); showSheet(tabs[j].dataset.sheet); tabs[j].focus();
+  });
   let n = '1'; try { n = sessionStorage.getItem(SHEET_KEY) || '1'; } catch { /* 무시 */ }
   showSheet(['1', '2', '3', '4'].includes(n) ? n : '1');
 }
@@ -981,7 +1016,7 @@ function drawRouteOnly() {
 function foundText(f) { return `${f.lat.toFixed(6)}, ${f.lon.toFixed(6)}`; }
 function showFound(f, move = true) {
   state.found = f;
-  const c = $('ms-card'); c.hidden = false;
+  const c = $('ms-card'); c.hidden = false; if (move) $('ms-close').focus();
   $('ms-name').textContent = f.name; $('ms-addr').textContent = f.addr || '';
   $('ms-dec').textContent = foundText(f); $('ms-ddm').textContent = formatCoord(f, 'ddm'); $('ms-dms').textContent = formatCoord(f, 'dms');
   if (move) moveMapTo(f);
@@ -1251,8 +1286,8 @@ function setupBrief() {
   const build = () => {
     drawTypes(); br.values = {}; br.etc = new Set(); br.routes = new Set(); br.etcText = ''; br.custom = false; br.places = {};
     $('br-fields').innerHTML = br.tpl.fields.map((f) => `<div class="br-row"><label class="br-lab"><input type="checkbox" data-clr="${f.k}" title="이 칸 지우기" aria-label="${esc(f.label)} 지우기"> ${esc(f.label)}</label><div class="br-in">`
-      + `<input type="text" data-k="${f.k}" placeholder="${esc(f.type === 'place' ? '장소·주소 검색 → 좌표 자동 입력' : f.ph)}" autocomplete="off">`
-      + (f.type === 'place' ? `<ul class="results" data-r="${f.k}"></ul><input type="text" class="br-coord" data-ck="${f.k}" placeholder="좌표 입력 (예: 37.55, 126.79)" autocomplete="off">` : '')
+      + `<input type="text" data-k="${f.k}" aria-label="${esc(f.label)}" placeholder="${esc(f.type === 'place' ? '장소·주소 검색 → 좌표 자동 입력' : f.ph)}" autocomplete="off">`
+      + (f.type === 'place' ? `<ul class="results" data-r="${f.k}"></ul><input type="text" class="br-coord" data-ck="${f.k}" aria-label="${esc(f.label)} 좌표 입력" placeholder="좌표 입력 (예: 37.55, 126.79)" autocomplete="off"><small class="br-err" data-ek="${f.k}" role="alert"></small>` : '')
       + '</div></div>').join('');
     $('br-etc').innerHTML = '<div class="br-etcrow"><b>기타</b>' + ETC_CHECKS.map((c) => `<label class="inline"><input type="checkbox" data-etc="${esc(c)}"> ${esc(c)}</label>`).join('') + '</div>'
       + '<div class="br-etcrow"><b>경로</b>' + ROUTE_HOSPS.map((c) => `<label class="inline"><input type="checkbox" data-route="${esc(c)}"> ${esc(c)}</label>`).join('') + '</div>'
@@ -1280,7 +1315,8 @@ function setupBrief() {
           const txt = ci.value.trim(); if (!txt) { ci.classList.remove('bad'); return; }
           let c = parseCoord(txt, $('br-fmt').value);
           if (c.error) for (const m of ['dd', 'ddm', 'dms']) { c = parseCoord(txt, m); if (!c.error) break; }
-          ci.classList.toggle('bad', !!c.error);
+          ci.classList.toggle('bad', !!c.error); ci.setAttribute('aria-invalid', c.error ? 'true' : 'false');
+          const em = $('br-fields').querySelector(`small[data-ek="${f.k}"]`); if (em) em.textContent = c.error ? `좌표를 읽지 못했습니다 — 예: 37.5583, 126.7906 (${c.error})` : '';
           if (!c.error && Number.isFinite(c.lat)) withAddr(c.lat, c.lon);
         };
         ci.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); fromCoord(); } });
@@ -1289,7 +1325,8 @@ function setupBrief() {
     });
     $('br-fields').querySelectorAll('input[data-clr]').forEach((c) => c.addEventListener('change', () => {   // 네모칸을 누르면 그 칸이 지워짐(체크는 곧 해제)
       const k = c.dataset.clr; br.values[k] = ''; delete br.places[k];
-      $('br-fields').querySelectorAll(`input[data-k="${k}"], input[data-ck="${k}"]`).forEach((i) => { i.value = ''; i.classList.remove('bad'); });
+      $('br-fields').querySelectorAll(`input[data-k="${k}"], input[data-ck="${k}"]`).forEach((i) => { i.value = ''; i.classList.remove('bad'); i.removeAttribute('aria-invalid'); });
+      const em = $('br-fields').querySelector(`small[data-ek="${k}"]`); if (em) em.textContent = '';
       br.custom = false; refresh(); setTimeout(() => { c.checked = false; }, 250);
     }));
     $('br-etc').querySelectorAll('input[data-etc]').forEach((c) => c.addEventListener('change', () => { c.checked ? br.etc.add(c.dataset.etc) : br.etc.delete(c.dataset.etc); br.custom = false; refresh(); }));
@@ -1306,15 +1343,14 @@ function setupBrief() {
     br.custom = false; refresh(); save();
   });
   $('br-out').addEventListener('input', () => { br.custom = true; });
-  $('br-copy').addEventListener('click', async () => { await copyText($('br-out').value); { const t = $('br-out').value, l = recent().filter((x) => x.text !== t); store.set(BRIEFS_KEY, [{ t: new Date().toISOString(), text: t }, ...l].slice(0, 5)); drawRecent(); }
-    logUsage({ time: new Date().toISOString(), from: '임무브리핑', to: br.kind, via: $('br-region').value.trim(), distanceKm: null, overall: '' }); $('br-msg').textContent = '복사했습니다 — 메신저에 붙여넣으세요'; setTimeout(() => { $('br-msg').textContent = ''; }, 3000); });
+  $('br-copy').addEventListener('click', async () => { const warn = sensitiveHint($('br-out').value); if (warn && !confirm(`${warn}\n개인정보는 넣지 않는 것이 원칙입니다. 그래도 복사할까요?`)) { $('br-msg').textContent = '복사하지 않았습니다 — 개인정보를 지운 뒤 다시 복사하세요'; return; } await copyText($('br-out').value); { const t = $('br-out').value, l = recent().filter((x) => x.text !== t); store.set(BRIEFS_KEY, [{ t: new Date().toISOString(), text: t }, ...l].slice(0, 5)); drawRecent(); }
+    logUsage({ time: new Date().toISOString(), from: '임무브리핑', to: br.kind, via: $('br-region').value.trim(), distanceKm: null, overall: '' }); $('br-msg').textContent = '복사했습니다 — 메신저에 붙여넣으세요'; });
   $('br-reset').addEventListener('click', () => { $('br-region').value = ''; build(); });
   $('br-result').addEventListener('change', (e) => { br.useResult = e.target.checked; br.custom = false; refresh(); });
   $('br-route').addEventListener('click', () => {              // ①의 출발·경유1·목적지를 칸마다 대응시켜 채움
     const fill = routeFill(br.tpl, state.points);
     const keys = Object.keys(fill);
     $('br-act-msg').textContent = keys.length ? `${keys.length}칸을 채웠습니다` : (br.tpl.fields.some((f) => f.src) ? '①에 좌표가 있는 지점이 없습니다' : '이 양식에는 가져올 장소 칸이 없습니다');
-    setTimeout(() => { $('br-act-msg').textContent = ''; }, 3500);
     for (const k of keys) {
       const p = fill[k], inp = $('br-fields').querySelector(`input[data-k="${k}"]`); if (!inp) continue;
       br.places[k] = { ...p, addr: '' }; inp.value = composeLoc(br.places[k], $('br-fmt').value); br.values[k] = inp.value;
@@ -1323,7 +1359,7 @@ function setupBrief() {
   });
   $('br-send').addEventListener('click', () => {                // ④에서 고른 장소 → ①의 출발·경유1·목적지
     const send = routeSend(br.tpl, br.places), keys = Object.keys(send);
-    const say = (t) => { $('br-act-msg').textContent = t; setTimeout(() => { $('br-act-msg').textContent = ''; }, 4000); };
+    const say = (t) => { $('br-act-msg').textContent = t; };
     if (!keys.length) { say(br.tpl.fields.some((f) => f.dst) ? '장소(검색·좌표)를 먼저 입력하세요 — 글자만 입력한 칸은 보낼 수 없습니다' : '이 양식에는 보낼 장소 칸이 없습니다'); return; }
     const role = { from: '출발지', via1: '경유지 1', to: '목적지' };
     const has = (k) => { const i = pointKeys().indexOf(k); return i >= 0 && Number.isFinite(state.points[i].lat); };
@@ -1339,7 +1375,7 @@ function setupBrief() {
     const b = e.target.closest('[data-ri]'); if (!b) return;
     const it = recent()[+b.dataset.ri]; if (!it) return;
     $('br-out').value = it.text; br.custom = true;               // 불러온 전송문은 그대로 두고 필요하면 직접 고친다
-    $('br-msg').textContent = '최근 브리핑을 불러왔습니다 — 고쳐서 [복사]하세요'; setTimeout(() => { $('br-msg').textContent = ''; }, 3000);
+    $('br-msg').textContent = '최근 브리핑을 불러왔습니다 — 고쳐서 [복사]하세요';
   });
   build(); drawRecent();
 }
@@ -1374,7 +1410,9 @@ function cctvShow(i) {
     <small>${esc(c.road || '')}${c.time ? ' · ' + esc(c.time) : ''}</small>${player}<small id="cctv-status"></small>
     <a href="${u}" target="_blank" rel="noopener noreferrer">새 창에서 영상 열기 ↗</a>
     <small class="cctv-src">출처: 국토교통부 국가교통정보센터 · 참고용(판정에 쓰이지 않음) · 영상 주소는 24시간만 유효</small>`;
-  $('cctv-close').addEventListener('click', () => { cctvStop(); pop.hidden = true; pop.innerHTML = ''; });
+  CCTV.opener = document.activeElement;
+  $('cctv-close').addEventListener('click', () => { cctvStop(); pop.hidden = true; pop.innerHTML = ''; if (CCTV.opener && CCTV.opener.focus) CCTV.opener.focus(); });
+  $('cctv-close').focus();
   const v = $('cctv-video'), st = $('cctv-status'); if (!v) return;
   const fail = (t) => { st.textContent = t; };
   if (kind === 'video') { v.src = c.url; v.addEventListener('error', () => fail('영상을 재생하지 못했습니다 — 아래 링크로 열어 보세요')); return; }
@@ -1433,4 +1471,44 @@ function cctvAttach() {                                        // 지도가 준�
   if (!state.kakao || !state.map || CCTV.attached) return;
   CCTV.attached = true;
   state.kakao.event.addListener(state.map, 'idle', () => { clearTimeout(CCTV.timer); CCTV.timer = setTimeout(cctvLoad, 1200); });
+}
+
+// ---------- 접근성·가이드라인 보강: Esc로 팝업 닫기, 저장 정보 지우기, 의견·오류 신고, 첫 방문 안내 ----------
+function setupGuideline() {
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    const cp = $('cctv-pop'); if (cp && !cp.hidden) { $('cctv-close')?.click(); return; }
+    const mc = $('ms-card'); if (mc && !mc.hidden && mc.contains(document.activeElement)) clearFound();
+  });
+  $('run-cancel').addEventListener('click', () => { state.runId++; $('run').disabled = false; $('run-cancel').hidden = true; $('run-msg').textContent = '판단을 취소했습니다. 입력은 그대로 남아 있습니다.'; });
+  $('clear-local').addEventListener('click', () => {
+    if (!confirm('이 브라우저에 저장된 접속코드, 조회 이력, 최근 경로, 최근 브리핑, 화면 설정을 모두 지웁니다.\n(서버에 저장된 내용은 지워지지 않습니다.) 계속할까요?')) return;
+    try { Object.keys(localStorage).filter((k) => k.startsWith('heliwx.')).forEach((k) => localStorage.removeItem(k)); } catch { /* 무시 */ }
+    try { Object.keys(sessionStorage).filter((k) => k.startsWith('heliwx.')).forEach((k) => sessionStorage.removeItem(k)); } catch { /* 무시 */ }
+    location.reload();
+  });
+  // 의견·오류 신고(UJ 5-3, 5-4-b): 접수 번호와 처리 상태 확인
+  const FB_KEY = 'heliwx.feedback';
+  const drawMine = () => {
+    const l = store.get(FB_KEY, []); const el = $('fb-mine');
+    el.innerHTML = l.length ? `<b>내 접수 내역</b> <button type="button" class="mini" id="fb-refresh">처리 상태 새로 확인</button><ul>${l.map((x) => `<li>${esc(x.id)} · ${esc(x.kind)} · <span data-fs="${esc(x.id)}">${esc(x.status || '접수')}</span>${x.reply ? ' — ' + esc(x.reply) : ''}</li>`).join('')}</ul>` : '';
+    $('fb-refresh')?.addEventListener('click', async () => {
+      const cur = store.get(FB_KEY, []);
+      for (const x of cur) { try { const d = await (await api(`/api/feedback?id=${encodeURIComponent(x.id)}`)).json(); if (d.status) { x.status = d.status; x.reply = d.reply || ''; } } catch { /* 일부 실패는 무시 */ } }
+      store.set(FB_KEY, cur); drawMine(); $('fb-msg').textContent = '처리 상태를 새로 확인했습니다';
+    });
+  };
+  drawMine();
+  $('fb-send').addEventListener('click', async () => {
+    const msg = $('fb-msg'); msg.textContent = '보내는 중…'; $('fb-send').disabled = true;
+    try {
+      const r = await api('/api/feedback', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind: $('fb-kind').value, text: $('fb-text').value, ver: state.version, overall: state.last ? state.last.result.overall : '' }) });
+      const d = await r.json(); if (!r.ok) throw new Error(d.error || r.status);
+      store.set(FB_KEY, [{ id: d.id, kind: $('fb-kind').value, status: d.status }, ...store.get(FB_KEY, [])].slice(0, 10));
+      $('fb-text').value = ''; msg.textContent = `접수했습니다. 접수 번호 ${d.id} — 아래에서 처리 상태를 확인할 수 있습니다.`; drawMine();
+    } catch (e) { msg.textContent = `접수하지 못했습니다 — ${/Failed to fetch/.test(String(e.message)) ? '서버에 연결하지 못했습니다' : e.message}`; }
+    finally { $('fb-send').disabled = false; }
+  });
+  // 첫 방문 때 사용법을 한 번 펼쳐 보여 준다(UJ 1-2-a)
+  try { if (!localStorage.getItem('heliwx.helpSeen')) { localStorage.setItem('heliwx.helpSeen', '1'); $('btn-help').click(); } } catch { /* 무시 */ }
 }

@@ -14,6 +14,10 @@ PLACES_KEY = 'heliwx:places'
 USAGE_KEY = 'heliwx:usage'
 WXCACHE_KEY = 'heliwx:wxcache'
 MAX_USAGE = 50000
+FB_KEY = 'heliwx:feedback'
+MAX_FB = 2000
+FB_KINDS = ('결과가 이상해요', '자료가 틀렸어요', '화면 사용이 불편해요', '기타')
+FB_STATUS = ('접수', '확인중', '처리완료')
 USAGE_SINCE = '2026-11-08'     # 누적 집계 기준일(KST 0시)
 
 
@@ -132,6 +136,46 @@ class _Ops:
         return {'since': USAGE_SINCE, 'total': sum(days.values()), 'today': days.get(now.strftime('%Y-%m-%d'), 0), 'activeDays': len(days),
                 'firstDate': min(days) if days else None, 'lastDate': max(days) if days else None,
                 'last7': [{'date': d, 'count': days.get(d, 0)} for d in last7], 'byOverall': by}
+
+    # 의견·오류 신고: 구분·내용(최대 300자)·화면 버전·판정 요약만 저장(개인정보 입력 금지 안내). 처리 상태는 운영자가 바꾼다.
+    def fb_add(self, d):
+        if not isinstance(d, dict):
+            raise ValueError('형식 오류')
+        kind = str(d.get('kind', ''))
+        if kind not in FB_KINDS:
+            raise ValueError('구분을 고르세요')
+        text = str(d.get('text', '')).strip()[:300]
+        rows = self.hall(FB_KEY)
+        if len(rows) >= MAX_FB:
+            raise ValueError('접수 한도를 넘었습니다. 운영 담당에게 알려 주세요')
+        fid = 'F' + time.strftime('%y%m%d', time.gmtime()) + '-' + uuid.uuid4().hex[:5]
+        rec = {'id': fid, 't': _now(), 'kind': kind, 'text': text, 'ver': str(d.get('ver', ''))[:12], 'overall': str(d.get('overall', ''))[:10],
+               'status': '접수', 'reply': ''}
+        self.hset(FB_KEY, fid, json.dumps(rec, ensure_ascii=False))
+        return rec
+
+    def fb_get(self, fid):
+        v = self.hall(FB_KEY).get(str(fid)[:24])
+        return json.loads(v) if v else None
+
+    def fb_list(self):
+        out = []
+        for v in self.hall(FB_KEY).values():
+            try:
+                out.append(json.loads(v))
+            except ValueError:
+                continue
+        return sorted(out, key=lambda r: r.get('t', ''))
+
+    def fb_set(self, fid, status, reply=''):
+        rec = self.fb_get(fid)
+        if rec is None:
+            raise ValueError('접수 번호를 찾을 수 없습니다')
+        if status not in FB_STATUS:
+            raise ValueError('상태는 접수·확인중·처리완료 중 하나')
+        rec['status'] = status; rec['reply'] = str(reply or '')[:300]
+        self.hset(FB_KEY, rec['id'], json.dumps(rec, ensure_ascii=False))
+        return rec
 
     # 기상 자료 직전 수신본(서버리스는 메모리가 유지되지 않으므로 수신 실패 시 대체용으로 공유 저장소에 보관)
     def hget(self, key, field):

@@ -138,3 +138,11 @@ export function routeSend(tpl, places) {
   }
   return out;
 }
+
+// 복사 전 개인정보 의심 경고: 주민등록번호 형태, 환자 성명 표기("환자 성명: 홍길동" 등)
+export function sensitiveHint(text) {
+  const t = String(text || '');
+  if (/(?<!\d)\d{6}\s*-?\s*[1-8]\d{6}(?!\d)/.test(t)) return '주민등록번호처럼 보이는 숫자가 있습니다.';
+  if (/(환자|대상자)\s*(성명|이름)\s*[:：]\s*\S+/.test(t)) return '환자 성명이 포함된 것 같습니다.';
+  return '';
+}

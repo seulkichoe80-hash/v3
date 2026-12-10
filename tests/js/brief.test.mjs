@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { TEMPLATES, ETC_CHECKS, CATS, titleOf, parseReq, parseTime, composeLoc, buildBrief, routeFill, routeSend } from '../../web/brief.js';
+import { TEMPLATES, ETC_CHECKS, CATS, titleOf, parseReq, parseTime, composeLoc, buildBrief, routeFill, routeSend, sensitiveHint } from '../../web/brief.js';
 
 const T = (id) => TEMPLATES.find((t) => t.id === id);
 test('양식 6종과 항목 구성이 첨부 양식과 같다', () => {
@@ -71,4 +71,13 @@ test('①로 보내기: 칸 → 출발·경유1·목적지 대응(좌표 있는 
   assert.deepEqual(routeSend(T('ems'), { take: { name: '글자만', lat: null, lon: null } }), {});
   assert.equal(routeSend(T('ems'), { take: { name: '', addr: '경기 수원시', lat: 37, lon: 127 } }).via1.name, '경기 수원시');
   assert.equal(routeSend(T('training'), { place: P('훈련장', 36.5) }).to.name, '훈련장');
+});
+
+test('복사 전 개인정보 의심 경고', () => {
+  assert.match(sensitiveHint('- 환자정보 : 900101-1234567'), /주민등록번호/);
+  assert.match(sensitiveHint('900101 1234567'), /주민등록번호/);
+  assert.match(sensitiveHint('환자 성명: 홍길동'), /환자 성명/);
+  assert.equal(sensitiveHint('- 환자정보 : 60대 남, 흉통'), '');
+  assert.equal(sensitiveHint('- 연락처 : 010-1234-5678 / 좌표 37.5583, 126.7906'), '');
+  assert.equal(sensitiveHint(''), '');
 });

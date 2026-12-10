@@ -22,7 +22,7 @@
     <span class="mark" aria-hidden="true">▲</span>
     <div>
       <h1>재난하늘119 <small class="formal">재난 긴급 항공출동 판단 시스템</small></h1>
-      <p>119항공대 운영 규정 제21조 기준 조언 도구. 최종 결정은 출동 지휘 담당자(항공 통제관)와 조종사(기장)가 합니다.</p>
+      <p>생성형 AI가 아니라 119항공대 운영 규정 제21조 기준과 공개 자료로 계산하는 조언 도구입니다. 최종 결정은 출동 지휘 담당자(항공 통제관)와 조종사(기장)가 합니다.</p>
     </div>
   </div>
   <div class="tools-top">
@@ -33,12 +33,13 @@
   </div>
   <div class="clock" id="clock" aria-live="off"></div>
 </header>
-<section id="help-panel" class="help" hidden>
+<section id="help-panel" class="help" hidden aria-label="사용법">
   <b>사용 순서</b>
   <ol>
     <li><b>입력</b> — 출발지(항공대)·경유지(현장)·목적지(병원)를 정하고, NOTAM은 ③시트에 붙여넣습니다.</li>
     <li><b>[판단 실행]</b> — 헬기·구급차 소요시간 비교와 제21조 기상 기준 판정이 나옵니다. 공역·NOTAM은 판정과 별도로 "주의"에 표시됩니다. (Enter 또는 Ctrl+Enter로도 실행)</li>
     <li><b>보고</b> — 결과 맨 위 요약을 확인하고 [보고문 복사]로 항공 통제관·기장에게 보고합니다. 최종 결정은 사람이 합니다.</li>
+    <li><b>한계</b> — 자료 지연·오류가 있을 수 있어 공식 자료(하단 수동 확인)를 대체하지 않습니다. 자료가 없거나 오래되면 "자료없음"으로 표시합니다.</li>
     <li><b>④ 임무브리핑</b> — 출동 정보를 메신저로 미리 알릴 때 씁니다. 화재·구조·구급·기타에서 종별을 고르고, 장소 칸에 주소·장소명·좌표를 넣으면 좌표가 바로 입력됩니다. [복사]해서 메신저에 붙여넣습니다. (환자 성명 등 개인정보는 넣지 않습니다)</li>
   </ol>
 </section>
@@ -67,7 +68,7 @@
     <div id="points"></div>
     <button id="add-via" type="button" class="ghost">+ 경유지 추가</button>
     <fieldset class="amb" id="amb-box">
-      <legend>구급차 이동시간 <small>(현장 → 병원)</small> <button type="button" class="info-btn" data-target="amb-help" aria-label="설명 보기" title="설명 보기">ⓘ</button></legend>
+      <legend>구급차 이동시간 <small>(선택 · 현장 → 병원)</small> <button type="button" class="info-btn" data-target="amb-help" aria-label="설명 보기" title="설명 보기">ⓘ</button></legend>
       <div class="amb-line">
         <div class="search"><input id="amb-from-q" type="search" placeholder="현장 검색" autocomplete="off" aria-label="구급차 출발지(현장)"><ul class="results" id="amb-from-results"></ul></div>
         <span class="arrow" aria-hidden="true">→</span>
@@ -88,7 +89,7 @@
     </div>
     <div class="sheet" id="sheet-2" role="tabpanel" aria-labelledby="places-sum" hidden>
     <div id="places-box" class="places">
-      <input id="place-q" type="search" placeholder="주요지점 검색 (이름·메모)" autocomplete="off">
+      <input id="place-q" type="search" aria-label="주요지점 검색" placeholder="주요지점 검색 (이름·메모)" autocomplete="off">
       <div class="chips" id="place-chips" role="group" aria-label="종류"></div>
       <ul id="place-list" class="place-list"></ul>
       <button id="place-more" type="button" class="ghost" hidden>더 보기</button>
@@ -100,10 +101,10 @@
       <div class="place-add">
         <b>새 주요지점</b>
         <select id="place-from" aria-label="현재 지점에서 가져오기"></select>
-        <input id="place-name" placeholder="이름 (예: ○○병원 헬리패드)" maxlength="50">
+        <input id="place-name" aria-label="주요지점 이름" placeholder="이름 (예: ○○병원 헬리패드)" maxlength="50">
         <select id="place-cat" aria-label="종류"></select>
-        <input id="place-coord" placeholder="좌표 (위에서 고른 좌표 형식)" spellcheck="false">
-        <input id="place-memo" placeholder="메모 (선택, 100자)" maxlength="100">
+        <input id="place-coord" aria-label="주요지점 좌표" placeholder="좌표 (위에서 고른 좌표 형식)" spellcheck="false">
+        <input id="place-memo" aria-label="주요지점 메모(선택)" placeholder="메모 (선택, 100자)" maxlength="100">
         <button id="place-add" type="button" class="mini">추가</button> <small id="place-msg" class="hint"></small>
       </div>
       <p class="hint" id="places-mode"></p>
@@ -125,8 +126,8 @@
       <div class="chips br-sub" id="br-types" role="group" aria-label="세부 종별"></div>
       <div class="rowbtns br-act"><button type="button" id="br-route" class="ghost" title="①시트의 출발·경유지·목적지를 이 양식의 장소 칸에 채웁니다">① 경로 가져오기</button><button type="button" id="br-send" class="ghost" title="이 양식에서 고른 장소를 ①시트의 출발·경유지·목적지로 보냅니다">임무판단으로 보내기</button><label class="inline"><input type="checkbox" id="br-result" disabled> 판단 결과 한 줄 넣기</label><span class="hint" id="br-act-msg" role="status"></span></div>
       <div class="br-top">
-        <label>호출부호 <input id="br-unit" type="text" placeholder="예: 부산1호" autocomplete="off"></label>
-        <label>지역 <input id="br-region" type="text" placeholder="예: 충북 충주" autocomplete="off"></label>
+        <label>호출부호 <input id="br-unit" type="text" aria-label="호출부호(선택)" placeholder="예: 부산1호" autocomplete="off"></label>
+        <label>지역 <input id="br-region" type="text" aria-label="지역(선택)" placeholder="예: 충북 충주" autocomplete="off"></label>
         <label>좌표 형식 <select id="br-fmt"><option value="dd">십진수</option><option value="ddm">도·분</option><option value="dms">도·분·초</option></select></label>
       </div>
       <p class="br-title" id="br-title-show"></p>
@@ -138,14 +139,16 @@
     </div>
 
     <div class="runbar" id="runbar">
-      <button id="run" class="run" type="button">판단 실행</button>
+      <button id="run" class="run" type="button">판단 실행</button> <button id="run-cancel" class="ghost" type="button" hidden>취소</button>
       <p class="hint" id="run-msg" role="status"></p>
+      <p class="run-note">조언용입니다. 자료 오류·지연이 있을 수 있어 공식 자료 확인이 필요합니다.</p>
     </div>
   </section>
 
   <!-- 지도 -->
-  <section class="panel map-wrap" aria-label="지도">
-    <div id="map"></div>
+  <section class="panel map-wrap" aria-label="지도 영역">
+    <div id="map" role="region" aria-label="지도" aria-describedby="map-summary"></div>
+    <p id="map-summary" class="sr-only"></p>
     <button type="button" id="cctv-btn" class="cctvbtn" aria-pressed="false" hidden title="고속도로·국도 CCTV를 지도에 표시">CCTV</button>
     <div class="cctvpop" id="cctv-pop" hidden></div>
     <div class="mapsearch" id="mapsearch" hidden>
@@ -179,7 +182,8 @@
 
   <!-- 결과 -->
   <section class="panel result" aria-labelledby="h-result">
-    <h2 id="h-result">판단 조언</h2>
+    <h2 id="h-result">판단 조언 <small class="autolabel">자동 계산 결과 · 참고용</small></h2>
+    <div id="result-live" class="sr-only" role="status" aria-live="polite"></div>
     <div id="old-banner" class="oldbanner" hidden role="alert"></div>
     <div id="overall" class="overall empty">입력 후 [판단 실행]</div>
     <div id="ops-box" class="opsbox" hidden></div>
@@ -195,13 +199,13 @@
     </table></div>
 
     <div id="art22" class="art22"></div>
-    <details class="sec" open><summary>근거</summary>
+    <details class="sec" open><summary>근거 <small id="rows-time"></small></summary>
     <div class="table-wrap"><table>
       <thead><tr><th>구간</th><th>항목</th><th>값</th><th>기준</th><th>판정</th><th>출처·관측</th></tr></thead>
       <tbody id="rows"></tbody>
     </table></div>
     </details>
-    <details id="criteria-wrap" class="raw"><summary>판정 기준 보기 (규정 조문 · 시스템 설정값)</summary><div id="criteria"></div></details>
+    <details id="criteria-wrap" class="raw"><summary>판정 기준 보기 (규정 조문 · 시스템 설정값)</summary><p class="hint">통계 추정이 아니라, 관측·예보 값을 규정 기준값과 비교해 계산합니다.</p><div id="criteria"></div></details>
     <details class="sec" open><summary>바람 <small>(판정 제외 · 기종별 교범 적용)</small></summary>
     <div id="wind" class="wind"></div>
     </details>
@@ -215,9 +219,22 @@
       <div class="rawbtns"><button type="button" id="sigwx-sum-btn" class="mini">구조 요약</button> <button type="button" id="sigwx-data-btn" class="mini">조회 결과</button> <button type="button" id="sigwx-help-btn" class="mini">API 설명문(help) 보기</button></div>
       <pre id="sigwx-raw"></pre></details>
     <details class="sec" open><summary>보고문</summary>
-    <textarea id="report-text" rows="5" readonly></textarea>
+    <textarea id="report-text" rows="5" readonly aria-label="보고문"></textarea>
     <button id="copy" type="button" class="copy">보고문 복사</button>
     </details>
+    <details class="sec" id="prev-wrap" hidden><summary>이전 판단 결과 <small id="prev-time"></small></summary>
+    <textarea id="prev-text" rows="4" readonly aria-label="이전 판단 보고문"></textarea>
+    </details>
+    <details class="sec" id="fb-wrap"><summary>의견·오류 신고</summary>
+      <div class="fb">
+        <label>구분 <select id="fb-kind"><option>결과가 이상해요</option><option>자료가 틀렸어요</option><option>화면 사용이 불편해요</option><option>기타</option></select></label>
+        <label>내용 <small>(선택 · 300자)</small> <textarea id="fb-text" rows="3" maxlength="300"></textarea></label>
+        <p class="hint">환자 성명 등 개인정보는 쓰지 마세요. 접수 내용은 공유 저장소에 저장되어 운영 담당자가 확인하며 서비스 개선에만 씁니다.</p>
+        <button id="fb-send" type="button" class="copy">보내기</button> <span id="fb-msg" class="hint" role="status"></span>
+        <div id="fb-mine"></div>
+      </div>
+    </details>
+    <p class="result-note">결과만으로 결정하지 말고 공식 자료와 함께 확인하세요. 자료 오류·지연이 있을 수 있습니다.</p>
     <details class="sec"><summary>조회 이력 <small id="history-count"></small></summary>
     <div id="usage-box" class="usage" hidden>
       <div class="usage-main">전체 사용자 누적 <strong id="usage-total">0</strong>건 <small id="usage-sub"></small></div>
@@ -235,6 +252,14 @@
   <a href="https://amo.kma.go.kr/" target="_blank" rel="noopener">항공기상청</a>
   <a href="https://www.weather.go.kr/w/special-report/overall.do" target="_blank" rel="noopener">기상특보</a>
   <span class="ver" id="ver" title="화면이 최신인지 확인하는 버전"></span>
+  <details class="privacy" id="privacy"><summary>기록·개인정보 안내</summary>
+    <ul>
+      <li><b>서버(공유 저장소)</b>: 항공고시보 칸, 주요지점, 누적 사용량(시각·출발·경유·목적지 이름·거리·판정), 의견·오류 신고. 별도 삭제 기한은 없고 누적 집계에 쓰입니다. 삭제는 운영 담당에게 요청하세요.</li>
+      <li><b>이 브라우저</b>: 접속코드, 조회 이력(최대 5,000건), 최근 경로, 최근 브리핑 5건, 화면 설정, 사용법 확인 여부.</li>
+      <li><b>저장하지 않음</b>: 임무브리핑 입력과 환자 정보. 입력 내용을 AI 학습에 쓰지 않습니다(AI 모델을 쓰지 않음).</li>
+    </ul>
+    <button id="clear-local" type="button" class="copy">이 브라우저 저장 정보 지우기</button>
+  </details>
   <span class="disclaimer">본 시스템은 조언용입니다. 최종 결정은 출동 지휘 담당자(항공 통제관)와 조종사(기장)가 합니다.</span>
 </footer>
 
