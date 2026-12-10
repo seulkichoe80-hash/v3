@@ -659,11 +659,19 @@ function renderHeadline(r, tp) {
   el.innerHTML = `<b>${esc(h.l1)}</b><span>${esc(h.l2)}</span>`;
 }
 function renderDataStatus(meta) {
-  $('data-status').innerHTML = meta.length ? '<span class="ds-t">기상 자료</span>' + meta.map((m) => {
+  // 모두 최신이면 한 줄로 줄이고, 오래됐거나 못 받은 자료만 따로 보여 준다(자료별 시각은 마우스를 올리면 나옴)
+  const rows = meta.map((m) => {
     const bad = m.error && !m.hasItems, old = m.stale || (m.ageMin !== null && m.ageMin > (state.config.freshnessMin[m.k] || 1e9));
     const txt = bad ? '수신 실패' : m.ageMin === null ? '—' : m.ageMin < 1 ? '방금' : `${m.ageMin}분 전`;
-    return `<span class="ds ${bad ? 'bad' : old ? 'old' : 'ok'}">${esc(m.label)} ${txt}</span>`;
-  }).join('') : '';
+    return { label: m.label, txt, cls: bad ? 'bad' : old ? 'old' : 'ok', age: m.ageMin };
+  });
+  if (!rows.length) { $('data-status').innerHTML = ''; return; }
+  const trouble = rows.filter((r) => r.cls !== 'ok'), ok = rows.filter((r) => r.cls === 'ok');
+  const tip = rows.map((r) => `${r.label} ${r.txt}`).join(' · ');
+  const oldest = Math.max(0, ...ok.map((r) => r.age || 0));
+  $('data-status').innerHTML = '<span class="ds-t">기상 자료</span>'
+    + trouble.map((r) => `<span class="ds ${r.cls}">${esc(r.label)} ${esc(r.txt)}</span>`).join('')
+    + (ok.length ? `<span class="ds ok" title="${esc(tip)}">${trouble.length ? `나머지 ${ok.length}종` : `${ok.length}종 모두`} 최신${oldest >= 1 ? ` (최대 ${oldest}분 전)` : ''}</span>` : '');
 }
 let oldTimer = null;
 function startOldWatch() {

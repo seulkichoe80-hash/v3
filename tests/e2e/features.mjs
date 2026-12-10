@@ -32,7 +32,7 @@ if ((await page.inputValue('#depart')).startsWith('2020')) fail('[지금] 버튼
 // Enter로 실행 + 한 줄 요약 + 수신 상태 + 보고문 조회 시각
 await page.focus('#cruise'); await page.keyboard.press('Enter'); await ran();
 if (!(await page.isVisible('#headline')) || !/헬기/.test(await page.textContent('#headline'))) fail('결과 한 줄 요약이 없음');
-if ((await page.locator('#data-status .ds').count()) < 5) fail('자료 수신 상태 표시가 없음');
+if (!/종 (모두|나머지 )?.*최신|수신 실패|분 전/.test(await page.textContent('#data-status'))) fail('자료 수신 상태 표시가 없음: ' + await page.textContent('#data-status'));
 if (!/조회 \d+\/\d+ \d\d:\d\d KST/.test(await page.inputValue('#report-text'))) fail('보고문에 조회 시각이 없음');
 // 다시 시도 버튼(경고가 있을 때) → 재실행
 if (await page.locator('#retry-run').count()) { await page.evaluate(() => { document.querySelector('#run-msg').textContent = ''; }); await page.click('#retry-run'); await ran(); }
