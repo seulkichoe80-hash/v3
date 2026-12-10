@@ -22,7 +22,7 @@ if (!/시작 일시/.test(await page.textContent('#notam-3-status'))) fail('시�
 await page.fill('#notam-3-ms', '2026-12-03T09:00'); await page.fill('#notam-3-memo', '현장 크레인 작업 중, 100ft'); await page.click('#notam-3-memo-add');
 const t3 = await page.inputValue('#notam-3');
 if (!/F\)SFC G\)FL600\)\n\[수기메모\] \[2026-12-03 09:00 ~ 2026-12-03 12:00 KST\] 현장 크레인 작업 중, 100ft$/.test(t3)) fail('메모 줄: ' + t3);
-await page.waitForFunction(() => /📝/.test(document.querySelector('#notam-3-title').textContent), null, { timeout: 5000 }).catch(() => fail('칸 제목에 메모 표시'));
+await page.waitForFunction(() => /\[메모\]/.test(document.querySelector('#notam-3-title').textContent), null, { timeout: 5000 }).catch(() => fail('칸 제목에 메모 표시'));
 // 판단: 출발 시각이 메모 일시(12/3 09~12시 KST) 밖이면 미발효, 안이면 발효(수기 일시 기준)
 await page.click('#sheet-tab-1'); await page.check('#coord-toggle');
 await page.fill('#pt-from-coord', '37.5583, 126.7906'); await page.dispatchEvent('#pt-from-coord', 'change');

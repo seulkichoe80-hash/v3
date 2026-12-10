@@ -183,7 +183,7 @@ function renderPoints() {
     return `<fieldset class="place ${p.role}" data-i="${i}"><legend>${roleLabel(k)}</legend>${base}
       <div class="search"><input id="pt-${k}-q" type="search" placeholder="장소 검색" autocomplete="off"><ul class="results" id="pt-${k}-results"></ul></div>
       <div class="row coord-only"><input id="pt-${k}-name" placeholder="이름 (좌표로 입력할 때)" value="${esc(p.name)}"></div>
-      <div class="loc" id="pt-${k}-loc">${Number.isFinite(p.lat) ? `📍 ${esc(p.name || '')} (${p.lat.toFixed(4)}, ${p.lon.toFixed(4)})` : '위치 미지정 — 검색 후 Enter 또는 지도 클릭'}</div>
+      <div class="loc" id="pt-${k}-loc">${Number.isFinite(p.lat) ? `${esc(p.name || '')} (${p.lat.toFixed(4)}, ${p.lon.toFixed(4)})` : '위치 미지정 — 검색 후 Enter 또는 지도 클릭'}</div>
       <div class="row coord-only"><input id="pt-${k}-coord" placeholder="${esc(COORD_PLACEHOLDER[fmtNow()])}" value="${esc(p.text)}" spellcheck="false" aria-label="${roleLabel(k)} 좌표"></div>
       <div class="coord-msg coord-only" id="pt-${k}-msg"></div>${tools}
       <label class="inline"><input type="radio" name="clickset" value="${k}" ${state.clickTarget === k ? 'checked' : ''}> 지도 클릭·주요지점 → 이 지점</label></fieldset>`;
@@ -200,13 +200,13 @@ function wirePoint(p, k) {
     const msg = $(`pt-${k}-msg`);
     if (!p.text.trim()) { p.lat = p.lon = null; msg.textContent = ''; msg.className = 'coord-msg'; coord.classList.remove('bad'); return; }
     const r = parseCoord(p.text, fmtNow());
-    if (r.error) { p.lat = p.lon = null; msg.textContent = '⚠ ' + r.error; msg.className = 'coord-msg err'; coord.classList.add('bad'); }
+    if (r.error) { p.lat = p.lon = null; msg.textContent = r.error; msg.className = 'coord-msg err'; coord.classList.add('bad'); }
     else {
       p.lat = r.lat; p.lon = r.lon; coord.classList.remove('bad');
       msg.textContent = `→ ${r.lat.toFixed(5)}, ${r.lon.toFixed(5)}${r.warning ? ' · ' + r.warning : ''}`;
       msg.className = 'coord-msg' + (r.warning ? ' warn' : '');
     }
-    $(`pt-${k}-loc`).textContent = Number.isFinite(p.lat) ? `📍 ${p.name || ''} (${p.lat.toFixed(4)}, ${p.lon.toFixed(4)})` : '위치 미지정 — 검색 후 Enter 또는 지도 클릭';
+    $(`pt-${k}-loc`).textContent = Number.isFinite(p.lat) ? `${p.name || ''} (${p.lat.toFixed(4)}, ${p.lon.toFixed(4)})` : '위치 미지정 — 검색 후 Enter 또는 지도 클릭';
     updatePlaceFrom(); updateAuto(); drawRouteOnly(); showAmb();
   };
   coord.addEventListener('change', apply);
@@ -325,7 +325,7 @@ async function loadPlaces() {
   } catch (e) { err = e.message; }
   if (!shared) list = store.get(PLACES_KEY, []);
   state.placesShared = shared; state.favs = list;
-  $('places-mode').textContent = err ? `⚠ 공유 저장소 오류 — 이 브라우저 저장본 사용 (${err})` : shared ? '' : '공유 저장소 미연결 — 이 브라우저에만 저장';   // 정상일 때는 안내를 숨김
+  $('places-mode').textContent = err ? `공유 저장소 오류 — 이 브라우저 저장본 사용 (${err})` : shared ? '' : '공유 저장소 미연결 — 이 브라우저에만 저장';   // 정상일 때는 안내를 숨김
   renderPlaces();
 }
 
@@ -460,7 +460,7 @@ async function loadNotams() {
   for (const [k, v] of Object.entries(slots)) state.slots[+k] = { text: v.text, savedText: v.text, savedAt: v.savedAt };
   await compactSlots();
   state.slotCount = Math.min(MAX_SLOTS, Math.max(3, state.slotCount, ...Object.keys(state.slots).map(Number)));
-  $('notam-mode').textContent = err ? `⚠ 공유 저장소 오류 — 이 브라우저 저장본 사용 (${err})`
+  $('notam-mode').textContent = err ? `공유 저장소 오류 — 이 브라우저 저장본 사용 (${err})`
     : shared ? '' : '공유 저장소 미연결 — 이 브라우저에만 저장됩니다';   // 정상(공유 저장)일 때는 안내를 숨김
   renderSlots();
 }
@@ -470,12 +470,12 @@ function slotSummary(text) {
   if (!text.trim()) return { t: '비어 있음', cls: '' };
   const ns = splitNotams(text).map(parseNotam);
   const ok = ns.filter((n) => n.id);
-  if (!ok.length) return { t: '⚠ 해석 불가 — 원문 확인', cls: 'err' };
+  if (!ok.length) return { t: '해석 불가 — 원문 확인', cls: 'err' };
   const now = new Date();
   const expired = ok.every((n) => !n.endPerm && n.end && n.end < now);
   const n = ok[0];
   const until = n.endPerm ? 'PERM' : n.end ? kstStr(n.end, true) + '까지' : '';
-  const man = ((n.memos || []).length ? '📝 ' : '');
+  const man = ((n.memos || []).length ? '[메모] ' : '');
   return { t: `${man}${n.id} ${n.qcodeText || ''} · ${until}${ok.length > 1 ? ` 외 ${ok.length - 1}건` : ''}${expired ? ' · 만료(삭제 권장)' : ''}`, cls: expired ? 'exp' : '' };
 }
 
@@ -650,7 +650,8 @@ function headlineText(r, tp) {
   const sev = { RED: 0, YELLOW: 1, NA: 2 };
   const key = r.rows.filter((x) => !x.ops && x.grade in sev).sort((a, b) => sev[a.grade] - sev[b.grade])[0];
   const times = tp && tp.amb ? `헬기 ${tp.heli.totalMin}분 · 구급차 ${tp.amb.totalMin}분` : tp ? `헬기 ${tp.heli.totalMin}분` : '';
-  return { l1: times || GRADE_TEXT[r.overall], l2: `${tp ? tp.text : ''}${key ? ` — 핵심: ${key.segment} ${key.item} ${key.value}` : ''}` };
+  const head = tp && tp.verdict !== 'NONE' ? tp.text : '';             // 구급차 시간을 못 구한 안내는 비교 상자에 한 번만 표시
+  return { l1: times || GRADE_TEXT[r.overall], l2: `${head}${key ? `${head ? ' — ' : ''}핵심: ${key.segment} ${key.item} ${key.value}` : ''}` };
 }
 function renderHeadline(r, tp) {
   const h = headlineText(r, tp), el = $('headline');
@@ -669,7 +670,7 @@ function startOldWatch() {
   clearInterval(oldTimer); state.lastRunAt = Date.now(); $('old-banner').hidden = true;
   oldTimer = setInterval(() => {
     const min = Math.floor((Date.now() - state.lastRunAt) / 60000);
-    if (min >= LAST_OLD_MIN) { const b = $('old-banner'); b.hidden = false; b.innerHTML = `⚠ 이 판단은 <b>${min}분 전</b> 결과입니다. 기상이 바뀌었을 수 있으니 <button type="button" id="old-rerun" class="mini">다시 실행</button>`; $('old-rerun').addEventListener('click', run); }
+    if (min >= LAST_OLD_MIN) { const b = $('old-banner'); b.hidden = false; b.innerHTML = `이 판단은 <b>${min}분 전</b> 결과입니다. 기상이 바뀌었을 수 있으니 <button type="button" id="old-rerun" class="mini">다시 실행</button>`; $('old-rerun').addEventListener('click', run); }
   }, 30000);
 }
 function applyLook() {
@@ -786,7 +787,7 @@ function render(r, ctx) {
     ['적용 기준', `${ctx.isNight ? '야간' : '주간'}·${ctx.isSea ? '해상' : '육상'} ${r.limits.visM}m/${r.limits.ceilFt}ft`],
   ].map(([k, v]) => `<div>${esc(k)}<b>${esc(v)}</b></div>`).join('');
   $('data-warn').innerHTML = ctx.warns.length ? ctx.warns.map(esc).join('<br>') + ' <button type="button" id="retry-run" class="mini">다시 시도</button>' : '';
-  $('sun').innerHTML = (r.sunNote ? `<div class="alert">☀ ${esc(r.sunNote)}</div>` : '')
+  $('sun').innerHTML = (r.sunNote ? `<div class="alert">${esc(r.sunNote)}</div>` : '')
     + r.sun.map((s) => `<div class="s"><b>${esc(s.segment)}</b><span>${esc(s.name)}</span><span>일출 ${esc(kstStr(s.sunrise))} · 일몰 ${esc(kstStr(s.sunset))}</span></div>`).join('');
   $('legs').innerHTML = r.legs.length > 1 || r.totalStayMin ? r.legs.map((l, i) => `<tr><td data-l="구간">${esc(l.from)} → ${esc(l.to)}</td><td data-l="거리">${l.distanceKm}km</td><td data-l="소요">${l.durationMin}분</td>
     <td data-l="출발">${esc(kstStr(l.departUtc))}${i > 0 && r.points[i].stayMin ? ` <small>(체류 ${r.points[i].stayMin}분)</small>` : ''}</td><td data-l="도착">${esc(kstStr(l.arriveUtc))}</td></tr>`).join('') : '';
@@ -809,11 +810,11 @@ function render(r, ctx) {
       · ${n.activeDuringFlight === null ? '발효기간 해석 불가' : n.activeDuringFlight ? '<b>비행 시간대 발효</b>' + (n.activeBy === 'memo' ? ' (수기 일시 기준)' : '') : '비행 시간대 미발효' + (n.activeBy === 'memo' ? ' (수기 일시 기준)' : '')}
       <div>${esc(kstStr(n.start, true))} ~ ${n.endPerm ? 'PERM' : esc(kstStr(n.end, true))}${n.endEst ? ' (EST)' : ''} KST · ${esc(n.lower)}~${esc(n.upper)}
       ${n.geomSource === 'Q' ? ' · Q-line 기준(근사)' : ''}</div>
-      ${n.center ? `<div class="ncoord">📍 ${esc(formatCoord(n.center, fmtNow()))} · ${n.prohibited ? '금지 ' : ''}반경 ${esc(fmtNm(n.radiusNm))}</div>` : ''}
+      ${n.center ? `<div class="ncoord">${esc(formatCoord(n.center, fmtNow()))} · ${n.prohibited ? '금지 ' : ''}반경 ${esc(fmtNm(n.radiusNm))}</div>` : ''}
       ${n.buffer ? `<div class="nbuf">┄ 완충구역: 금지구역 바깥으로 +${esc(n.buffer.widthNm)}NM (중심에서 ${esc(n.buffer.outerNm)}NM)<br><small>${esc(n.buffer.basis)}</small></div>` : ''}
       ${(n.exceptions || []).length ? `<div class="nexc">예외(원문): ${n.exceptions.map(esc).join(' / ')}</div>` : ''}
-      ${(n.memos || []).length ? `<div class="nmemo-show">📝 ${n.memos.map(esc).join('<br>📝 ')}</div>` : ''}
-      ${n.needsPermission ? `<div class="perm">⚠ 소방헬기 사전허가 필요${n.phones.length ? ': ' + esc(n.phones.join(', ')) : ''}</div>` : ''}
+      ${(n.memos || []).length ? `<div class="nmemo-show"><b>메모</b> ${n.memos.map(esc).join('<br>')}</div>` : ''}
+      ${n.needsPermission ? `<div class="perm">소방헬기 사전허가 필요${n.phones.length ? ': ' + esc(n.phones.join(', ')) : ''}</div>` : ''}
       <details><summary>원문</summary><pre>${esc(n.raw)}</pre></details></div>`;
   const onRoute = inScope.filter((n) => n.relation !== 'CLEAR'), offRoute = inScope.filter((n) => n.relation === 'CLEAR');
   $('notam-list').innerHTML = (onRoute.length ? onRoute.map(card).join('')
@@ -886,14 +887,14 @@ function renderTransport(tp) {
   const el = $('transport'); el.hidden = false;
   const bar = (parts) => { const t = parts.reduce((a, [, v]) => a + v, 0) || 1; return `<div class="bar">${parts.map(([c, v]) => `<i class="${c}" style="width:${(v / t) * 100}%"></i>`).join('')}</div>`; };
   const maxT = Math.max(tp.heli.totalMin, tp.amb ? tp.amb.totalMin : 0) || 1;
-  const heli = `<div class="tcard ${tp.verdict === 'HELI' ? 'win' : ''}"><div>🚁 헬기</div><b class="big">${tp.heli.totalMin}분</b>
+  const heli = `<div class="tcard ${tp.verdict === 'HELI' ? 'win' : ''}"><div>헬기</div><b class="big">${tp.heli.totalMin}분</b>
       <div style="width:${(tp.heli.totalMin / maxT) * 100}%">${bar([['p', tp.heli.prepMin], ['f', tp.heli.flightMin]])}</div>
       <div>접수→이륙 ${tp.heli.prepMin}분 + 비행 ${tp.heli.flightMin}분</div><div class="tsub">항공대 → 현장 → 병원</div></div>`;
-  const amb = tp.amb ? `<div class="tcard ${tp.verdict === 'AMBULANCE' && tp.diffMin !== null ? 'win' : ''}"><div>🚑 구급차</div><b class="big">${tp.amb.totalMin}분</b>
+  const amb = tp.amb ? `<div class="tcard ${tp.verdict === 'AMBULANCE' && tp.diffMin !== null ? 'win' : ''}"><div>구급차</div><b class="big">${tp.amb.totalMin}분</b>
       <div style="width:${(tp.amb.totalMin / maxT) * 100}%">${bar([['r', tp.amb.totalMin]])}</div>
-      <div>도로 ${tp.amb.distanceKm}km · ${tp.amb.source === 'kakao' ? '카카오맵 최단시간 경로' : '직선거리 기반 추정'}</div><div class="tsub">${esc(tp.ambRoute || '현장 → 병원')}</div>${tp.amb.source === 'kakao' ? '' : `<div class="tsub warn">⚠ ${esc(tp.amb.note || '추정값')}</div>`}</div>`
-    : `<div class="tcard"><div>🚑 구급차</div><b class="big">-</b><div>${esc(/입력|추가/.test(tp.missing || '') ? '현장→병원 미지정' : '이동시간을 구하지 못함')}</div></div>`;
-  el.innerHTML = `<h3>출동 수단 비교 <small>(헬기 vs 구급차 · 목적지까지 소요시간)</small></h3><div class="tcols">${heli}${amb}</div>
+      <div>도로 ${tp.amb.distanceKm}km · ${tp.amb.source === 'kakao' ? '카카오맵 최단시간 경로' : '직선거리 기반 추정'}</div><div class="tsub">${esc(tp.ambRoute || '현장 → 병원')}</div>${tp.amb.source === 'kakao' ? '' : `<div class="tsub warn">${esc(tp.amb.note || '추정값')}</div>`}</div>`
+    : `<div class="tcard"><div>구급차</div><b class="big">-</b><div>${esc(/입력|추가/.test(tp.missing || '') ? '현장→병원 미지정' : '이동시간을 구하지 못함')}</div></div>`;
+  el.innerHTML = `<h3>출동 수단 비교</h3><div class="tcols">${heli}${amb}</div>
     <div class="verdict ${tp.verdict}">${esc(tp.text)}</div>
     ${tp.caution.map((c) => `<p class="tnote">※ ${esc(c)}</p>`).join('')}
     <p class="tnote">※ 헬기는 접수~이륙 준비 후 비행시간을 더한 값이며 착륙·환자 인계 시간은 포함하지 않습니다. 최종 결정은 출동 지휘 담당자(항공 통제관)와 조종사(기장)가 합니다.</p>`;
@@ -910,7 +911,7 @@ function wireAmb() {
 function showAmb() {
   if (!$('amb-loc')) return;
   const pts = readyPoints().pts, d = ambPoints(pts);
-  const fmt = (x, auto) => (x ? `📍 ${x.name} (${x.lat.toFixed(4)}, ${x.lon.toFixed(4)})${auto ? ' · 자동' : ''}` : '입력 필요');
+  const fmt = (x, auto) => (x ? `${x.name} (${x.lat.toFixed(4)}, ${x.lon.toFixed(4)})${auto ? ' · 자동' : ''}` : '입력 필요');
   $('amb-loc').textContent = `${fmt(d.from, !state.amb.from && d.from)} → ${fmt(d.to, !state.amb.to && d.to)}`;
 }
 // 입력이 없으면 경유지 1(현장)→목적지(병원)을 쓴다. 경유지도 없으면 null
@@ -983,7 +984,7 @@ function moveMapTo(f) {
   else if (state.map && state.kakao) { state.map.setCenter(new state.kakao.LatLng(f.lat, f.lon)); state.map.setLevel(3); }
 }
 function redrawFound() {
-  if (state.map && state.kakao) { if (state.foundOv) state.foundOv.setMap(null); state.foundOv = null; if (state.found) { state.foundOv = new state.kakao.CustomOverlay({ position: new state.kakao.LatLng(state.found.lat, state.found.lon), yAnchor: 1, zIndex: 20, content: `<div class="found-pin">📍 ${esc(state.found.name)}</div>` }); state.foundOv.setMap(state.map); } }
+  if (state.map && state.kakao) { if (state.foundOv) state.foundOv.setMap(null); state.foundOv = null; if (state.found) { state.foundOv = new state.kakao.CustomOverlay({ position: new state.kakao.LatLng(state.found.lat, state.found.lon), yAnchor: 1, zIndex: 20, content: `<div class="found-pin">${esc(state.found.name)}</div>` }); state.foundOv.setMap(state.map); } }
   if (AERIAL.map) { if (AERIAL.foundMk) AERIAL.map.removeLayer(AERIAL.foundMk); AERIAL.foundMk = null; if (state.found && window.L) AERIAL.foundMk = window.L.circleMarker([state.found.lat, state.found.lon], { radius: 9, color: '#fff', weight: 3, fillColor: '#ff9800', fillOpacity: 1 }).addTo(AERIAL.map).bindTooltip(esc(state.found.name), { permanent: true, direction: 'top', className: 'pt-tip', opacity: 1 }); }
 }
 function clearFound() { state.found = null; $('ms-card').hidden = true; redrawFound(); }
@@ -1159,7 +1160,7 @@ function notamLayer(list, bounds, extend) {
     const off = n.activeDuringFlight === false || far;  // 비행 시간대 미발효로 확인된 NOTAM도 점선·옅게
     add(new k.Circle({ center: ll(n.center), radius: ringNm(n) * 1852, strokeWeight: 2, strokeColor: '#ff8f00', strokeOpacity: far0(n) ? 0.45 : 0.9, strokeStyle: 'shortdash', fillColor: '#ff8f00', fillOpacity: 0.04 }));   // 근접 경고권(버퍼존): 판정에서 "근접"으로 보는 거리
     add(new k.Circle({ center: ll(n.center), radius: n.radiusNm * 1852, strokeWeight: 3, strokeColor: '#d6201a', strokeOpacity: off ? 0.55 : 1, strokeStyle: off ? 'dash' : 'solid', fillColor: '#d6201a', fillOpacity: off ? 0.06 : 0.18 }));
-    add(new k.CustomOverlay({ position: ll(n.center), xAnchor: [0.5, -0.12, 1.12][idx % 3], yAnchor: [1.2, 0.5, 0.5][idx % 3], zIndex: 10 + idx, content: `<div class="nt-label${off ? ' off' : ''}${list.length > 3 ? ' compact' : ''}">${esc(n.id || 'NOTAM')}<br>${esc(formatCoord(n.center, fmtNow()))}<br>${n.prohibited ? '금지 ' : ''}반경 ${fmtNm(n.radiusNm)}${n.buffer ? `<br>완충 +${n.buffer.widthNm}NM (${n.buffer.outerNm}NM)` : ''}${far ? ' · 경로 무관' : off ? ' · 미발효' : ''}<br>${esc(notamPeriod(n))}${(n.memos || []).map((m) => `<br><span class="nt-memo">📝 ${esc(m)}</span>`).join('')}</div>` }));
+    add(new k.CustomOverlay({ position: ll(n.center), xAnchor: [0.5, -0.12, 1.12][idx % 3], yAnchor: [1.2, 0.5, 0.5][idx % 3], zIndex: 10 + idx, content: `<div class="nt-label${off ? ' off' : ''}${list.length > 3 ? ' compact' : ''}">${esc(n.id || 'NOTAM')}<br>${esc(formatCoord(n.center, fmtNow()))}<br>${n.prohibited ? '금지 ' : ''}반경 ${fmtNm(n.radiusNm)}${n.buffer ? `<br>완충 +${n.buffer.widthNm}NM (${n.buffer.outerNm}NM)` : ''}${far ? ' · 경로 무관' : off ? ' · 미발효' : ''}<br>${esc(notamPeriod(n))}${(n.memos || []).map((m) => `<br><span class="nt-memo">메모 ${esc(m)}</span>`).join('')}</div>` }));
     if (extend && bounds) bounds.extend(ll(n.center));
   });
 }
@@ -1390,8 +1391,8 @@ async function cctvLoadOnce() {
   const say = (text, tip) => { btn.textContent = text; btn.title = tip || '고속도로·국도 CCTV를 지도에 표시'; };
   try {
     const b = state.map.getBounds(), sw = b.getSouthWest(), ne = b.getNorthEast();
-    if (ne.getLng() - sw.getLng() > 3 || ne.getLat() - sw.getLat() > 3) { cctvClear(); CCTV.items = []; say('📹 CCTV (확대 필요)', '지도를 확대하면 CCTV가 표시됩니다'); return; }
-    say('📹 CCTV 조회 중…');
+    if (ne.getLng() - sw.getLng() > 3 || ne.getLat() - sw.getLat() > 3) { cctvClear(); CCTV.items = []; say('CCTV (확대 필요)', '지도를 확대하면 CCTV가 표시됩니다'); return; }
+    say('CCTV 조회 중…');
     const q = `minx=${sw.getLng().toFixed(4)}&maxx=${ne.getLng().toFixed(4)}&miny=${sw.getLat().toFixed(4)}&maxy=${ne.getLat().toFixed(4)}`;
     const one = (r) => Promise.race([
       api(`/api/cctv?${q}&road=${r}`).then(async (x) => { const d = await x.json().catch(() => ({})); return { r, d: x.ok ? d : { ok: false, items: [], note: d.error || `HTTP ${x.status}` } }; }),
@@ -1402,22 +1403,22 @@ async function cctvLoadOnce() {
     CCTV.items = rs.flatMap(({ r, d }) => (d.items || []).map((it) => ({ ...it, road: r === 'ex' ? '고속도로' : '국도' })));
     cctvClear();
     CCTV.items.forEach((c, i) => {
-      const el = document.createElement('button'); el.type = 'button'; el.className = 'cctv-dot'; el.textContent = '📹'; el.title = c.name; el.dataset.i = i;
+      const el = document.createElement('button'); el.type = 'button'; el.className = 'cctv-dot'; el.textContent = ''; el.title = c.name; el.dataset.i = i;
       el.addEventListener('click', () => cctvShow(i));
       const ov = new state.kakao.CustomOverlay({ position: new state.kakao.LatLng(c.lat, c.lon), content: el, yAnchor: 1, zIndex: 5 }); ov.setMap(state.map); CCTV.ov.push(ov);
     });
     const why = rs.map(({ r, d }) => `${r === 'ex' ? '고속도로' : '국도'}: ${d.ok ? (d.items.length + '곳') : '오류'}${d.note ? ' — ' + d.note : ''}`).join('\n');
     const anyBad = rs.some((x) => !x.d.ok);
-    say(CCTV.items.length ? `📹 CCTV ${CCTV.items.length}곳` : anyBad ? '📹 CCTV 오류(안내 보기)' : '📹 CCTV 0곳', why);
+    say(CCTV.items.length ? `CCTV ${CCTV.items.length}곳` : anyBad ? 'CCTV 오류(안내 보기)' : 'CCTV 0곳', why);
     if (!CCTV.items.length) { const p = $('cctv-pop'); p.hidden = false; p.innerHTML = `<button type="button" class="ms-x" id="cctv-close" aria-label="닫기">×</button><b>${anyBad ? 'CCTV 조회 결과 안내' : '이 범위에는 CCTV가 없습니다'}</b><small style="white-space:pre-line">${esc(why)}</small>`; $('cctv-close').addEventListener('click', () => { p.hidden = true; p.innerHTML = ''; }); }
-  } catch (e) { say('📹 CCTV 오류(안내 보기)', String(e && e.message || e)); console.error('CCTV', e); }
+  } catch (e) { say('CCTV 오류(안내 보기)', String(e && e.message || e)); console.error('CCTV', e); }
 }
 function setupCctv() {
   const btn = $('cctv-btn'); if (!btn) return;
   btn.hidden = !state.cctv;
   btn.addEventListener('click', () => {
     CCTV.on = !CCTV.on; btn.classList.toggle('on', CCTV.on); btn.setAttribute('aria-pressed', CCTV.on ? 'true' : 'false');
-    if (CCTV.on) { cctvLoad(); } else { cctvStop(); cctvClear(); CCTV.items = []; $('cctv-pop').hidden = true; btn.textContent = '📹 CCTV'; }
+    if (CCTV.on) { cctvLoad(); } else { cctvStop(); cctvClear(); CCTV.items = []; $('cctv-pop').hidden = true; btn.textContent = 'CCTV'; }
   });
 }
 function cctvAttach() {                                        // 지도가 준비되면 이동·확대가 멈출 때마다 다시 조회

@@ -66,7 +66,7 @@ const label = rec.find((x) => x.name === 'CustomOverlay' && /nt-label/.test(x.ht
 if (!label || !/\d+\/\d+ \d\d:\d\d ~ .*KST/.test(label.html)) fail('라벨에 유효시간이 없음: ' + (label && label.html));
 if (!label || !/D2840\/26/.test(label.html) || !/반경 [\d.]+NM/.test(label.html) || !/\d/.test(label.html.split('<br>')[1] || '')) fail('좌표·반경 라벨 이상: ' + (label && label.html));
 if (/\d\s*km/.test(await page.textContent('#notam-list'))) fail('항공고시보 목록에 km가 표시됨');
-if (!/📍/.test(await page.textContent('#notam-list')) || !/반경 [\d.]+NM/.test(await page.textContent('#notam-list'))) fail('목록에 좌표·반경 줄 없음');
+if (!/반경 [\d.]+NM/.test(await page.textContent('#notam-list'))) fail('목록에 좌표·반경 줄 없음');
 // ③ 판단 실행 후에는 지도를 눌러도 출발·목적지가 바뀌지 않는다
 if (await page.isChecked('#map-click-on')) fail('판단 실행 후 지도 클릭 지정이 꺼져 있어야 함');
 const locked = await toLoc(); await clickMap(); await page.waitForTimeout(200);

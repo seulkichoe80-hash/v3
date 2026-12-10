@@ -107,7 +107,7 @@ await clickDot(2); if ((await page.locator('#cctv-pop video').count()) !== 1 || 
 await page.evaluate(() => { HTMLMediaElement.prototype.canPlayType = () => ''; }); await clickDot(2);      // 직접 재생이 안 되는 브라우저(예전 Chrome·Edge)를 흉내: hls.js를 불러와 재생해야 함
 await page.waitForFunction(() => window.Hls !== undefined, null, { timeout: 8000 }).catch(() => fail('HLS를 직접 못 읽는 브라우저에서는 hls.js를 불러와야 함'));
 await page.click('#cctv-close'); if (await page.isVisible('#cctv-pop')) fail('팝업 닫기');
-await page.click('#cctv-btn'); if ((await page.textContent('#cctv-btn')).trim() !== '📹 CCTV') fail('끄면 원래 글자');
+await page.click('#cctv-btn'); if ((await page.textContent('#cctv-btn')).trim() !== 'CCTV') fail('끄면 원래 글자');
 // 조회 실패·결과 없음일 때는 이유를 화면에 보여 준다
 await page.unroute('**/api/cctv?*'); await page.route('**/api/cctv?*', (route) => route.fulfill({ json: { ok: false, items: [], note: '상위 키 [response] / 항목 키 [aaa]' } }));
 await page.click('#cctv-btn'); await page.waitForFunction(() => /오류\(안내 보기\)/.test(document.querySelector('#cctv-btn').textContent), null, { timeout: 5000 }).catch(async () => fail('실패 시 안내 글자: ' + await page.textContent('#cctv-btn')));

@@ -68,7 +68,7 @@ await page.fill('#pt-from-coord', '37 33'); await page.dispatchEvent('#pt-from-c
 if (!/숫자 6개/.test(await page.textContent('#pt-from-msg'))) fail('좌표 형식 오류 안내 없음');
 await page.fill('#pt-from-coord', '373330N1264726E'); await page.dispatchEvent('#pt-from-coord', 'change');
 await page.uncheck('#coord-toggle');
-if (!/📍 김포 \(37\.558/.test(await page.textContent('#pt-from-loc'))) fail('좌표 숨김 시 위치 요약 없음');
+if (!/김포 \(37\.558/.test(await page.textContent('#pt-from-loc'))) fail('좌표 숨김 시 위치 요약 없음');
 await page.check('#coord-toggle');
 await page.click('#add-via');
 await page.selectOption('#coord-fmt', 'ddm');
