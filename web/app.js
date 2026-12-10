@@ -1509,6 +1509,4 @@ function setupGuideline() {
     } catch (e) { msg.textContent = `접수하지 못했습니다 — ${/Failed to fetch/.test(String(e.message)) ? '서버에 연결하지 못했습니다' : e.message}`; }
     finally { $('fb-send').disabled = false; }
   });
-  // 첫 방문 때 사용법을 한 번 펼쳐 보여 준다(UJ 1-2-a)
-  try { if (!localStorage.getItem('heliwx.helpSeen')) { localStorage.setItem('heliwx.helpSeen', '1'); $('btn-help').click(); } } catch { /* 무시 */ }
 }

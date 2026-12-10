@@ -19,7 +19,7 @@ const axe = async (name) => {
   if (v.length) fail(`접근성 위반 [${name}] ${v.join(' ; ')}`);
 };
 // 첫 방문: 사용법 자동 펼침, AI 아님 고지, 입력 근처 고지
-if (!(await page.isVisible('#help-panel'))) fail('첫 방문에는 사용법이 펼쳐져야 함');
+if (await page.isVisible('#help-panel')) fail('사용법은 접혀 있어야 함(버튼으로 펼침)');
 if (!/생성형 AI가 아니라/.test(await page.textContent('header'))) fail('AI 아님 고지');
 if (!/자료 오류·지연/.test(await page.textContent('.runbar'))) fail('실행 버튼 근처 고지');
 if (!/필수/.test(await page.textContent('#points')) || !/선택/.test(await page.textContent('#amb-box'))) fail('필수·선택 글자 표시');
