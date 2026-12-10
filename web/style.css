@@ -134,8 +134,8 @@ input.bad { border-color: var(--red); background: #fff7f6; }
 .place .tools { display: flex; gap: 4px; align-items: center; margin-top: 6px; flex-wrap: wrap; }
 .place .tools button { padding: 3px 8px; border: 1px solid var(--line); background: #fff; border-radius: 5px; cursor: pointer; font-size: 12px; }
 .place .tools .stay { width: 70px; padding: 4px 6px; }
-.place.via { border-style: dashed; background: #fafbfc; }
-.ghost { width: 100%; padding: 7px; margin: -2px 0 10px; border: 1px dashed var(--accent); color: var(--accent); background: #fff; border-radius: 8px; font-weight: 700; cursor: pointer; }
+.place.via { background: #fafbfc; }
+.ghost { width: 100%; padding: 7px; margin: -2px 0 10px; border: 1px solid var(--accent); color: var(--accent); background: #fff; border-radius: 8px; font-weight: 700; cursor: pointer; }
 .ghost:disabled { opacity: .5; cursor: not-allowed; }
 .legs-wrap { margin-top: 8px; }
 .legs-wrap:has(tbody:empty) { display: none; }
@@ -179,7 +179,7 @@ body.coords-on .place .loc { display: none; }
 .place-list .pick { flex: 1; text-align: left; border: 0; background: none; cursor: pointer; padding: 2px; font: inherit; color: inherit; }
 .place-list .pick:hover { background: #eef5fc; }
 .place-list small { color: var(--muted); }
-.place-add { margin-top: 8px; padding-top: 6px; border-top: 1px dashed var(--line); }
+.place-add { margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--line); }
 .results li.fav { background: #fffbea; }
 .place .row .star { flex: none; padding: 0 10px; border: 1px solid var(--line); background: #fff; border-radius: 6px; cursor: pointer; font-size: 12px; white-space: nowrap; }
 .top h1 .formal { font-size: 13px; font-weight: 600; color: #b9c6d3; margin-left: 8px; }
@@ -269,20 +269,20 @@ table.kv td { white-space: normal; }
 .transport .tsub.warn { color: #9a1b14; font-weight: 700; }
 
 /* 엑셀 시트 탭 느낌의 입력 화면 구분 */
-.sheet-tabs { display: flex; gap: 2px; margin: 8px 0 0; border-bottom: 3px solid #1d6f42; }
-.sheet-tab { flex: 1; border: 1px solid #b9c7bd; border-bottom: 0; background: #e8efe9; color: #26412f; padding: 8px 6px; font-size: 13.5px; font-weight: 700; cursor: pointer; border-radius: 8px 8px 0 0; white-space: nowrap; }
-.sheet-tab small { font-weight: 600; color: #4b6b57; }
-.sheet-tab.on { background: #fff; color: #1d6f42; box-shadow: 0 -3px 0 #1d6f42 inset; }
+.sheet-tabs { display: flex; gap: 2px; margin: 8px 0 0; border-bottom: 3px solid #0b4f8a; }
+.sheet-tab { flex: 1; border: 1px solid #b8c6d4; border-bottom: 0; background: #e9eff5; color: #1c3550; padding: 8px 6px; font-size: 13.5px; font-weight: 700; cursor: pointer; border-radius: 8px 8px 0 0; white-space: nowrap; }
+.sheet-tab small { font-weight: 600; color: #4a6a88; }
+.sheet-tab.on { background: #fff; color: #0b4f8a; box-shadow: 0 -3px 0 #0b4f8a inset; }
 .sheet { padding-top: 10px; }
 .sheet[hidden] { display: none; }
 .sheet-title { margin: 0 0 6px; font-weight: 700; color: var(--accent); }
 @media (max-width: 760px) { .sheet-tab { font-size: 12.5px; padding: 8px 2px; } }
 
 .chips { display: flex; flex-wrap: wrap; gap: 5px; margin: 8px 0 2px; }
-.chip { border: 1px solid #b9c7bd; background: #f3f7f4; color: #26412f; border-radius: 14px; padding: 4px 11px; font-size: 12.5px; font-weight: 700; cursor: pointer; }
-.chip.on { background: #1d6f42; border-color: #1d6f42; color: #fff; }
+.chip { border: 1px solid #b8c6d4; background: #f1f5f9; color: #1c3550; border-radius: 14px; padding: 4px 11px; font-size: 12.5px; font-weight: 700; cursor: pointer; }
+.chip.on { background: #0b4f8a; border-color: #0b4f8a; color: #fff; }
 .place-list .catsel { font-size: 11.5px; padding: 2px; border: 1px solid #c5ccd3; border-radius: 4px; background: #fff; }
-.tagfav { display: inline-block; font-size: 11px; font-weight: 700; color: #1d6f42; border: 1px solid #1d6f42; border-radius: 8px; padding: 0 5px; margin-right: 4px; }
+.tagfav { display: inline-block; font-size: 11px; font-weight: 700; color: #0b4f8a; border: 1px solid #0b4f8a; border-radius: 8px; padding: 0 5px; margin-right: 4px; }
 
 /* 주요지점 목록: 이름을 넓게, 종류 선택·삭제는 글자 폭만큼만 */
 .place-list li { flex-wrap: nowrap; }
@@ -401,10 +401,10 @@ details.faroff .n { opacity: .75; }
 .br-etc { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; margin: 8px 0; }
 .br-msg textarea { width: 100%; box-sizing: border-box; font: 14px/1.5 ui-monospace, Menlo, Consolas, monospace; }
 @media (max-width: 700px) { .br-top { grid-template-columns: 1fr; } .br-row { grid-template-columns: 1fr; } .br-row > label { padding-top: 0; } }
-.br-sub { margin: 4px 0 2px; padding: 6px; background: #f3f7f4; border-radius: 8px; }
+.br-sub { margin: 4px 0 2px; padding: 6px; background: #f1f5f9; border-radius: 8px; }
 .br-sub .chip { background: #fff; }
-.br-sub .chip.on { background: #1d6f42; color: #fff; }
-.br-title { margin: 4px 0 8px; font-weight: 800; color: #1d6f42; }
+.br-sub .chip.on { background: #0b4f8a; color: #fff; }
+.br-title { margin: 4px 0 8px; font-weight: 800; color: #0b4f8a; }
 .br-row input.bad { border-color: #c0392b; }
 .br-coord { margin-top: 4px; }
 .br-clr { font-size: 12.5px; padding-top: 8px; white-space: nowrap; cursor: pointer; }
@@ -440,7 +440,7 @@ details.faroff .n { opacity: .75; }
 .taf-tab tr.fly td { background: #f1f7ff; font-weight: 600; } .taf-tab td em { font-style: normal; font-size: 11px; color: #0b4f8a; border: 1px solid #0b4f8a; border-radius: 8px; padding: 0 5px; margin-left: 4px; }
 .nmemo { display: flex; gap: 6px; margin-top: 4px; } .nmemo input { flex: 1; } .nmemo button { flex: none; }
 .nmemo-show { margin-top: 4px; padding: 4px 8px; background: #fff8e1; border-left: 3px solid #d49a00; font-size: 13px; }
-.nmemo { display: block; margin-top: 6px; padding: 6px 8px; background: #fffaf0; border: 1px dashed #d8c7a0; border-radius: 6px; font-size: 12.5px; }
+.nmemo { display: block; margin-top: 6px; padding: 6px 8px; background: #f6f8fa; border: 1px solid var(--line); border-radius: 6px; font-size: 12.5px; }
 .nm-row { display: flex; gap: 6px; align-items: center; margin-top: 4px; } .nm-row input { flex: 1; min-width: 0; } .nm-row button { flex: none; }
 .nt-label .nt-memo { color: #7a4b00; font-weight: 700; }
 .cctvbtn { position: absolute; top: 48px; left: 10px; z-index: 30; border: 0; border-radius: 8px; background: #fff; color: #234; padding: 7px 12px; font-size: 13px; font-weight: 700; cursor: pointer; box-shadow: 0 1px 6px rgba(0,0,0,.3); }
