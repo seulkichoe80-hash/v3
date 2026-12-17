@@ -126,6 +126,15 @@ if (!(await page.isVisible('#sheet-4'))) fail('넣은 뒤 ④가 보여야 함')
 const put = await page.inputValue('input[data-k="place"]'); if (!/테스트 주소\(37\.5/.test(put)) fail('브리핑 장소 칸: ' + put);
 if (!/브리핑|전송문|화재 장소/.test(await page.inputValue('#br-out')) || !/화재 장소\(좌표\) : 테스트 주소/.test(await page.inputValue('#br-out'))) fail('전송문 반영: ' + await page.inputValue('#br-out'));
 if (!/화재 장소\(좌표\)에 넣었습니다/.test(await page.textContent('#br-act-msg'))) fail('넣었다는 안내');
+// 구조·구급·기타 양식에서도 카드의 칸 목록이 바로 바뀌고(마우스를 올리지 않아도) 넣을 수 있어야 함
+for (const [cat, kind, key, label] of [[1, '산악구조', 'place', '구조 장소'], [2, '환자이송', 'take', '환자 인수'], [3, '장비이송', 'board', '탑승 장소'], [3, '훈련비행', 'place', '훈련장소']]) {
+  await page.click('#sheet-tab-4'); await page.click(`#br-cats .chip[data-c="${cat}"]`); await page.click(`#br-types .chip[data-t="${kind}"]`);
+  const opts = await page.$$eval('#ms-brsel option', (o) => o.map((x) => x.value + '|' + x.textContent));
+  if (!opts.some((o) => o.startsWith(key + '|') && o.includes(kind) && o.includes(label))) fail(`${kind} 칸 목록: ` + opts.join(' / '));
+  if (await page.isDisabled('#ms-brput')) fail(`${kind}에서 [④ 브리핑에 넣기]가 비활성`);
+  await page.selectOption('#ms-brsel', key); await page.click('#ms-brput');
+  const v = await page.inputValue(`input[data-k="${key}"]`); if (!/테스트 주소\(37\.5/.test(v)) fail(`${kind} 장소 칸: ` + v);
+}
 if (errors.length) fail('페이지 오류: ' + errors.join(' / '));
 console.log('PASS kakao');
 await browser.close(); srv.kill();

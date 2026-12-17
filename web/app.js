@@ -1049,11 +1049,13 @@ function clearFound() { state.found = null; $('ms-card').hidden = true; redrawFo
 async function copyText(t) { try { await navigator.clipboard.writeText(t); } catch { const ta = document.createElement('textarea'); ta.value = t; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); } }
 function fillBrSelect() {                                    // 위치 카드의 [④ 브리핑에 넣기] 목록: 지금 고른 양식의 장소 칸(비어 있는 칸을 먼저)
   const sel = $('ms-brsel'), fields = state.briefFields ? state.briefFields() : [], keep = sel.value;
-  sel.innerHTML = fields.map((f) => `<option value="${esc(f.k)}">${esc(f.label)}${f.empty ? '' : ' (입력됨)'}</option>`).join('');
+  const html = fields.map((f) => `<option value="${esc(f.k)}">${esc(f.label)}${f.empty ? '' : ' (입력됨)'}</option>`).join('');
+  if (sel.dataset.sig !== html) { sel.innerHTML = html; sel.dataset.sig = html; }           // 바뀐 때만 다시 그려 열려 있는 목록이 닫히지 않게 한다
   const pick = fields.some((f) => f.k === keep) ? keep : (fields.find((f) => f.empty) || fields[0] || {}).k;
   if (pick) sel.value = pick; $('ms-brput').disabled = !fields.length;
 }
 function setupFinder() {
+  state.briefChanged = fillBrSelect;
   $('ms-card').addEventListener('mouseenter', fillBrSelect); $('ms-card').addEventListener('focusin', fillBrSelect);
   $('ms-brput').addEventListener('click', () => {
     const f = state.found; if (!f || !state.briefPut) return;
@@ -1365,7 +1367,7 @@ function setupBrief() {
     $('br-etc').querySelectorAll('input[data-etc]').forEach((c) => c.addEventListener('change', () => { c.checked ? br.etc.add(c.dataset.etc) : br.etc.delete(c.dataset.etc); br.custom = false; refresh(); }));
     $('br-etc').querySelectorAll('input[data-route]').forEach((c) => c.addEventListener('change', () => { c.checked ? br.routes.add(c.dataset.route) : br.routes.delete(c.dataset.route); br.custom = false; refresh(); }));
     $('br-etc-text').addEventListener('input', (e) => { br.etcText = e.target.value; br.custom = false; refresh(); });
-    refresh(); save(); syncResult();
+    refresh(); save(); syncResult(); if (state.briefChanged) state.briefChanged();       // 위치 카드의 칸 목록도 새 양식으로
   };
   $('br-cats').addEventListener('click', (e) => { const b = e.target.closest('[data-c]'); if (!b) return; br.ci = +b.dataset.c; drawTypes(); });
   $('br-types').addEventListener('click', (e) => { const b = e.target.closest('[data-t]'); if (!b) return; Object.assign(br, find(b.dataset.t)); build(); });
@@ -1411,7 +1413,7 @@ function setupBrief() {
     $('br-msg').textContent = '최근 브리핑을 불러왔습니다 — 고쳐서 [복사]하세요';
   });
   // 지도에서 고른 지점(우클릭·검색)을 현재 양식의 장소 칸에 넣는다
-  state.briefFields = () => br.tpl.fields.filter((f) => f.type === 'place').map((f) => ({ k: f.k, label: f.label, empty: !br.values[f.k] }));
+  state.briefFields = () => br.tpl.fields.filter((f) => f.type === 'place').map((f) => ({ k: f.k, label: `${br.kind} · ${f.label}`, empty: !br.values[f.k] }));
   state.briefPut = (k, pl) => {
     const f = br.tpl.fields.find((x) => x.k === k && x.type === 'place'), inp = $('br-fields').querySelector(`input[data-k="${k}"]`); if (!f || !inp) return null;
     br.places[k] = { name: pl.name, addr: pl.addr || '', lat: pl.lat, lon: pl.lon }; inp.value = composeLoc(br.places[k], $('br-fmt').value); br.values[k] = inp.value; br.custom = false; refresh();
