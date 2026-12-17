@@ -113,6 +113,12 @@ await page.unroute('**/api/cctv?*'); await page.route('**/api/cctv?*', (route) =
 await page.click('#cctv-btn'); await page.waitForFunction(() => /오류\(안내 보기\)/.test(document.querySelector('#cctv-btn').textContent), null, { timeout: 5000 }).catch(async () => fail('실패 시 안내 글자: ' + await page.textContent('#cctv-btn')));
 if (!/상위 키 \[response\]/.test(await page.textContent('#cctv-pop'))) fail('실패 이유가 팝업에 보여야 함');
 await page.click('#cctv-close'); await page.click('#cctv-btn');
+// 지도 우클릭 → 주소·좌표 카드와 핀(좌표 표시). 출발·목적지는 바뀌지 않는다
+await page.evaluate(() => window.__kl.rightclick({ latLng: { getLat: () => 37.5, getLng: () => 127.0 } }));
+await page.waitForFunction(() => !document.querySelector('#ms-card').hidden && /37\.5/.test(document.querySelector('#ms-dec').textContent), null, { timeout: 3000 }).catch(async () => fail('우클릭 좌표 카드: ' + await page.textContent('#ms-dec')));
+if (!/테스트 주소/.test(await page.textContent('#ms-name'))) fail('우클릭 주소 표시');
+const pin = await page.evaluate(() => window.__kk.filter((x) => x.name === 'CustomOverlay' && /found-pin/.test(x.o.content || '')).map((x) => x.o.content).pop());
+if (!/37\.5/.test(pin || '') || !/127/.test(pin || '')) fail('핀에 좌표가 보여야 함: ' + pin);
 if (errors.length) fail('페이지 오류: ' + errors.join(' / '));
 console.log('PASS kakao');
 await browser.close(); srv.kill();

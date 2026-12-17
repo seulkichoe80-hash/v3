@@ -462,3 +462,4 @@ details.faroff .n { opacity: .75; }
 .result-note { margin: 10px 0 0; font-size: 12.5px; color: #4a5a6a; }
 .br-err { display: block; color: #a3150f; font-size: 12px; }
 abbr[title] { text-decoration: underline dotted; cursor: help; }
+.found-pin small { display: block; font-weight: 700; font-size: 11px; opacity: .95; }

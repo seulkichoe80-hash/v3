@@ -53,6 +53,11 @@ const mv = await page.evaluate(() => { const m = window.__heliAerial.map, c = m.
 if (mv.z !== 18 || Math.abs(mv.lat - 36.3612) > 0.01 || Math.abs(mv.lon - 127.3845) > 0.01) fail('항공사진 위치 이동 이상: ' + JSON.stringify(mv));
 if (!/정부대전청사/.test(await page.textContent('#map2'))) fail('항공사진 위 핀 라벨이 없음');
 await page.click('#ms-close');
+// 항공사진에서도 지도 우클릭 → 주소·좌표 카드와 핀 좌표(브라우저 메뉴는 뜨지 않음)
+await page.click('#map2', { button: 'right', position: { x: 200, y: 200 } });
+await page.waitForFunction(() => !document.querySelector('#ms-card').hidden && /\d+\.\d+/.test(document.querySelector('#ms-dec').textContent), null, { timeout: 3000 }).catch(async () => fail('항공사진 우클릭 좌표 카드'));
+{ const tip = await page.locator('#map2 .pt-tip', { hasText: /\d\d\.\d{3,}/ }).first().textContent({ timeout: 2000 }).catch(() => '(좌표 있는 핀 없음)'); if (!/\d\d\.\d{3,}/.test(tip)) fail('항공사진 핀에 좌표가 보여야 함: ' + tip); }
+await page.click('#ms-close');
 // 확대 한계 21, 아래층(낮은 단계 사진)+위층(19단계)+지명층, 지명 끄기·켜기와 기억
 const info = await page.evaluate(() => { const A = window.__heliAerial; let sat = 0; A.map.eachLayer((l) => { if (l._url && /Satellite/.test(l._url)) sat++; }); return { max: A.map.getMaxZoom(), sat, labels: A.map.hasLayer(A.labels) }; });
 if (info.max !== 21 || info.sat !== 2 || !info.labels) fail('항공사진 지도 설정 이상: ' + JSON.stringify(info));

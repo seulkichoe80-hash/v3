@@ -172,6 +172,8 @@ function loadKakao(key) {
         state.placeSvc = new k.services.Places();
         setTimeout(syncMapNotams, 0);     // 지도가 준비되면 이미 입력·저장된 NOTAM을 바로 표시
         k.event.addListener(state.map, 'click', (e) => mapClickAt(e.latLng.getLat(), e.latLng.getLng()));
+        k.event.addListener(state.map, 'rightclick', (e) => rightClickAt(e.latLng.getLat(), e.latLng.getLng()));
+        $('map').addEventListener('contextmenu', (e) => e.preventDefault());       // 브라우저 메뉴 대신 좌표를 보여 줌
       });
     } catch (e) { clearTimeout(timer); kakaoFailed('카카오맵 초기화 실패: ' + e.message); }
   };
@@ -1027,8 +1029,8 @@ function moveMapTo(f) {
   else if (state.map && state.kakao) { state.map.setCenter(new state.kakao.LatLng(f.lat, f.lon)); state.map.setLevel(3); }
 }
 function redrawFound() {
-  if (state.map && state.kakao) { if (state.foundOv) state.foundOv.setMap(null); state.foundOv = null; if (state.found) { state.foundOv = new state.kakao.CustomOverlay({ position: new state.kakao.LatLng(state.found.lat, state.found.lon), yAnchor: 1, zIndex: 20, content: `<div class="found-pin">${esc(state.found.name)}</div>` }); state.foundOv.setMap(state.map); } }
-  if (AERIAL.map) { if (AERIAL.foundMk) AERIAL.map.removeLayer(AERIAL.foundMk); AERIAL.foundMk = null; if (state.found && window.L) AERIAL.foundMk = window.L.circleMarker([state.found.lat, state.found.lon], { radius: 9, color: '#fff', weight: 3, fillColor: '#ff9800', fillOpacity: 1 }).addTo(AERIAL.map).bindTooltip(esc(state.found.name), { permanent: true, direction: 'top', className: 'pt-tip', opacity: 1 }); }
+  if (state.map && state.kakao) { if (state.foundOv) state.foundOv.setMap(null); state.foundOv = null; if (state.found) { state.foundOv = new state.kakao.CustomOverlay({ position: new state.kakao.LatLng(state.found.lat, state.found.lon), yAnchor: 1, zIndex: 20, content: `<div class="found-pin">${esc(state.found.name)}<small>${esc(formatCoord(state.found, fmtNow()))}</small></div>` }); state.foundOv.setMap(state.map); } }
+  if (AERIAL.map) { if (AERIAL.foundMk) AERIAL.map.removeLayer(AERIAL.foundMk); AERIAL.foundMk = null; if (state.found && window.L) AERIAL.foundMk = window.L.circleMarker([state.found.lat, state.found.lon], { radius: 9, color: '#fff', weight: 3, fillColor: '#ff9800', fillOpacity: 1 }).addTo(AERIAL.map).bindTooltip(`${esc(state.found.name)}<br>${esc(formatCoord(state.found, fmtNow()))}`, { permanent: true, direction: 'top', className: 'pt-tip', opacity: 1 }); }
 }
 function clearFound() { state.found = null; $('ms-card').hidden = true; redrawFound(); }
 async function copyText(t) { try { await navigator.clipboard.writeText(t); } catch { const ta = document.createElement('textarea'); ta.value = t; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); } }
@@ -1050,6 +1052,12 @@ function setupFinder() {
 }
 
 // ---------- 지도에서 지점 지정(카카오·항공사진 공통) ----------
+// 지도를 오른쪽 클릭하면 그 지점의 주소·좌표를 보여 준다(출발·목적지는 바꾸지 않음). 확대해도 핀에 좌표가 계속 보인다.
+function rightClickAt(lat, lon) {
+  const q = { name: `지도 지점(${lat.toFixed(5)}, ${lon.toFixed(5)})`, lat, lon, addr: '' };
+  if (state.geocoder && state.kakao) state.geocoder.coord2Address(lon, lat, (res, st) => { if (st === state.kakao.services.Status.OK && res[0]) q.name = (res[0].road_address || res[0].address).address_name; showFound(q, false); });
+  else showFound(q, false);
+}
 function mapClickAt(lat, lon) {
   if (!$('map-click-on').checked) {   // 잠겨 있으면 지점은 바꾸지 않고, 누른 곳의 주소·좌표만 보여 준다
     const q = { name: `지도 지점(${lat.toFixed(4)}, ${lon.toFixed(4)})`, lat, lon, addr: '' };
@@ -1095,6 +1103,7 @@ async function setAerial(on) {
       AERIAL.labels = tile('Hybrid', 'png', { maxNativeZoom: 19, attribution: '' }); if (AERIAL.labelsOn !== false) AERIAL.labels.addTo(AERIAL.map);
       AERIAL.group = L.layerGroup().addTo(AERIAL.map);
       AERIAL.map.on('click', (e) => mapClickAt(e.latlng.lat, e.latlng.lng));
+      AERIAL.map.on('contextmenu', (e) => rightClickAt(e.latlng.lat, e.latlng.lng));
     }
     AERIAL.on = true; AERIAL.map.invalidateSize();
     const sw = kb.getSouthWest(), ne = kb.getNorthEast();
