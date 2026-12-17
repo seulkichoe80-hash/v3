@@ -1031,7 +1031,7 @@ function drawRouteOnly() {
 function foundText(f) { return `${f.lat.toFixed(6)}, ${f.lon.toFixed(6)}`; }
 function showFound(f, move = true) {
   state.found = f;
-  const c = $('ms-card'); c.hidden = false; if (move) $('ms-close').focus();
+  const c = $('ms-card'); c.hidden = false; fillBrSelect(); if (move) $('ms-close').focus();
   $('ms-name').textContent = f.name; $('ms-addr').textContent = f.addr || '';
   $('ms-dec').textContent = foundText(f); $('ms-ddm').textContent = formatCoord(f, 'ddm'); $('ms-dms').textContent = formatCoord(f, 'dms');
   if (move) moveMapTo(f);
@@ -1047,7 +1047,19 @@ function redrawFound() {
 }
 function clearFound() { state.found = null; $('ms-card').hidden = true; redrawFound(); }
 async function copyText(t) { try { await navigator.clipboard.writeText(t); } catch { const ta = document.createElement('textarea'); ta.value = t; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); } }
+function fillBrSelect() {                                    // 위치 카드의 [④ 브리핑에 넣기] 목록: 지금 고른 양식의 장소 칸(비어 있는 칸을 먼저)
+  const sel = $('ms-brsel'), fields = state.briefFields ? state.briefFields() : [], keep = sel.value;
+  sel.innerHTML = fields.map((f) => `<option value="${esc(f.k)}">${esc(f.label)}${f.empty ? '' : ' (입력됨)'}</option>`).join('');
+  const pick = fields.some((f) => f.k === keep) ? keep : (fields.find((f) => f.empty) || fields[0] || {}).k;
+  if (pick) sel.value = pick; $('ms-brput').disabled = !fields.length;
+}
 function setupFinder() {
+  $('ms-card').addEventListener('mouseenter', fillBrSelect); $('ms-card').addEventListener('focusin', fillBrSelect);
+  $('ms-brput').addEventListener('click', () => {
+    const f = state.found; if (!f || !state.briefPut) return;
+    fillBrSelect(); const k = $('ms-brsel').value; const r = state.briefPut(k, f); if (!r) return;
+    showSheet(4); $('br-act-msg').textContent = `${r.label}에 넣었습니다`; r.input.focus();
+  });
   searchBox($('ms-q'), $('ms-results'), (pl) => { $('ms-q').value = ''; showFound(pl, true); });
   $('ms-close').addEventListener('click', clearFound);
   document.querySelectorAll('#ms-card .cp').forEach((b) => b.addEventListener('click', async () => { await copyText($(b.dataset.cp).textContent); b.textContent = '복사됨'; setTimeout(() => { b.textContent = '복사'; }, 1400); }));
@@ -1398,6 +1410,13 @@ function setupBrief() {
     $('br-out').value = it.text; br.custom = true;               // 불러온 전송문은 그대로 두고 필요하면 직접 고친다
     $('br-msg').textContent = '최근 브리핑을 불러왔습니다 — 고쳐서 [복사]하세요';
   });
+  // 지도에서 고른 지점(우클릭·검색)을 현재 양식의 장소 칸에 넣는다
+  state.briefFields = () => br.tpl.fields.filter((f) => f.type === 'place').map((f) => ({ k: f.k, label: f.label, empty: !br.values[f.k] }));
+  state.briefPut = (k, pl) => {
+    const f = br.tpl.fields.find((x) => x.k === k && x.type === 'place'), inp = $('br-fields').querySelector(`input[data-k="${k}"]`); if (!f || !inp) return null;
+    br.places[k] = { name: pl.name, addr: pl.addr || '', lat: pl.lat, lon: pl.lon }; inp.value = composeLoc(br.places[k], $('br-fmt').value); br.values[k] = inp.value; br.custom = false; refresh();
+    return { label: f.label, input: inp };
+  };
   build(); drawRecent();
 }
 

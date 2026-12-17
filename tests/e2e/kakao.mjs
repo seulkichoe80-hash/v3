@@ -119,6 +119,13 @@ await page.waitForFunction(() => !document.querySelector('#ms-card').hidden && /
 if (!/테스트 주소/.test(await page.textContent('#ms-name'))) fail('우클릭 주소 표시');
 const pin = await page.evaluate(() => window.__kk.filter((x) => x.name === 'CustomOverlay' && /found-pin/.test(x.o.content || '')).map((x) => x.o.content).pop());
 if (!/37\.5/.test(pin || '') || !/127/.test(pin || '')) fail('핀에 좌표가 보여야 함: ' + pin);
+// 위치 카드 → 임무브리핑 장소 칸에 넣기
+if ((await page.locator('#ms-brsel option').count()) < 1) fail('브리핑에 넣을 칸 목록');
+await page.selectOption('#ms-brsel', 'place'); await page.click('#ms-brput');
+if (!(await page.isVisible('#sheet-4'))) fail('넣은 뒤 ④가 보여야 함');
+const put = await page.inputValue('input[data-k="place"]'); if (!/테스트 주소\(37\.5/.test(put)) fail('브리핑 장소 칸: ' + put);
+if (!/브리핑|전송문|화재 장소/.test(await page.inputValue('#br-out')) || !/화재 장소\(좌표\) : 테스트 주소/.test(await page.inputValue('#br-out'))) fail('전송문 반영: ' + await page.inputValue('#br-out'));
+if (!/화재 장소\(좌표\)에 넣었습니다/.test(await page.textContent('#br-act-msg'))) fail('넣었다는 안내');
 if (errors.length) fail('페이지 오류: ' + errors.join(' / '));
 console.log('PASS kakao');
 await browser.close(); srv.kill();
