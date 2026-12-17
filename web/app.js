@@ -105,7 +105,13 @@ async function init() {
   $('cruise').value = cc.config.cruiseKt; $('prep').value = (cc.config.dispatch || {}).heliPrepMin ?? 15;
   $('depart').value = kstInputNow();
   const fmt = store.get(FMT_KEY, 'dd'); $('coord-fmt').value = ['dd', 'ddm', 'dms'].includes(fmt) ? fmt : 'dd';
-  $('coord-fmt').addEventListener('change', () => { store.set(FMT_KEY, $('coord-fmt').value); reformatAll(); renderPlaces(); $('place-coord').placeholder = '좌표 (' + COORD_PLACEHOLDER[fmtNow()].split('  ')[0] + ')'; });
+  $('br-fmt').value = $('coord-fmt').value;                       // 임무브리핑도 같은 좌표 형식을 쓴다(상단 한 곳에서만 고름)
+  $('coord-fmt').addEventListener('change', () => {
+    store.set(FMT_KEY, $('coord-fmt').value); reformatAll(); renderPlaces(); $('place-coord').placeholder = '좌표 (' + COORD_PLACEHOLDER[fmtNow()].split('  ')[0] + ')';
+    $('br-fmt').value = $('coord-fmt').value; $('br-fmt').dispatchEvent(new Event('change'));
+    if (state.found) showFound(state.found, false);                   // 지도 핀·위치 카드도 새 형식으로
+    syncMapNotams();
+  });
   setCoordsOn(store.get(COORD_ON_KEY, false), false);
   $('coord-toggle').addEventListener('change', (e) => setCoordsOn(e.target.checked, true));
   $('add-via').addEventListener('click', addVia);
@@ -182,6 +188,13 @@ function loadKakao(key) {
 
 // ---------- 지점(출발·경유·목적) ----------
 const fmtNow = () => $('coord-fmt').value;
+// 선택한 형식을 먼저 시도한다. 읽지 못했는데 "37.5583, 126.7906"처럼 소수점이 있는 십진수 두 개이면 십진수로도 읽는다(도분·도분초를 고른 채 붙여넣는 경우).
+// 그 밖의 입력은 모호할 수 있어 선택한 형식 기준으로 오류를 안내한다.
+const DEC_PAIR = /^\s*-?\d+\.\d+\s*[,\s]\s*-?\d+\.\d+\s*$/;
+function parseAnyCoord(text) {
+  const first = parseCoord(text, fmtNow()); if (!first.error || !DEC_PAIR.test(String(text))) return first;
+  const dd = parseCoord(text, 'dd'); return dd.error ? first : dd;
+}
 function pointKeys() {
   let v = 0; return state.points.map((p) => (p.role === 'via' ? `via${++v}` : p.role));
 }
@@ -215,7 +228,7 @@ function wirePoint(p, k) {
     p.text = coord.value;
     const msg = $(`pt-${k}-msg`);
     if (!p.text.trim()) { p.lat = p.lon = null; msg.textContent = ''; msg.className = 'coord-msg'; coord.classList.remove('bad'); return; }
-    const r = parseCoord(p.text, fmtNow());
+    const r = parseAnyCoord(p.text);
     if (r.error) { p.lat = p.lon = null; msg.textContent = r.error; msg.className = 'coord-msg err'; coord.classList.add('bad'); }
     else {
       p.lat = r.lat; p.lon = r.lon; coord.classList.remove('bad');
@@ -279,7 +292,7 @@ function searchBox(q, list, onPick) {
   q.addEventListener('keydown', (e) => {
     if (e.key !== 'Enter') return;
     e.preventDefault();
-    const c = parseCoord(q.value, fmtNow());                       // 좌표를 그대로 입력한 경우
+    const c = parseAnyCoord(q.value);                              // 좌표를 그대로 입력한 경우(선택한 형식이 아니어도 읽는다)
     if (!c.error && Number.isFinite(c.lat)) { onPick({ name: q.value.trim(), lat: c.lat, lon: c.lon, typed: true }); list.innerHTML = ''; return; }
     const first = list.querySelector('li[data-f], li[data-i]');
     if (first) first.click();
@@ -406,7 +419,7 @@ async function deletePlace(id) {
 
 async function addPlaceFromForm() {
   const msg = $('place-msg'), name = $('place-name').value.trim();
-  const c = parseCoord($('place-coord').value, fmtNow());
+  const c = parseAnyCoord($('place-coord').value);
   if (!name) { msg.textContent = '이름을 입력하세요'; return; }
   if (c.error) { msg.textContent = '좌표: ' + c.error; return; }
   try {
@@ -1322,8 +1335,7 @@ function setupBrief() {
         const ci = $('br-fields').querySelector(`input[data-ck="${f.k}"]`);   // 좌표를 직접 입력하면 주소를 찾아 "주소(좌표)"로
         const fromCoord = () => {
           const txt = ci.value.trim(); if (!txt) { ci.classList.remove('bad'); return; }
-          let c = parseCoord(txt, $('br-fmt').value);
-          if (c.error) for (const m of ['dd', 'ddm', 'dms']) { c = parseCoord(txt, m); if (!c.error) break; }
+          const c = parseAnyCoord(txt);
           ci.classList.toggle('bad', !!c.error); ci.setAttribute('aria-invalid', c.error ? 'true' : 'false');
           const em = $('br-fields').querySelector(`small[data-ek="${f.k}"]`); if (em) em.textContent = c.error ? `좌표를 읽지 못했습니다 — 예: 37.5583, 126.7906 (${c.error})` : '';
           if (!c.error && Number.isFinite(c.lat)) withAddr(c.lat, c.lon);

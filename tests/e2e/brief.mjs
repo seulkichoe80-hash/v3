@@ -25,7 +25,7 @@ await page.click('ul[data-r="take"] li');
 let v = await page.inputValue('input[data-k="take"]'); if (!/아주대병원\(37\.27900, 127\.04660\)/.test(v)) fail('좌표 자동 입력: ' + v);
 let out = await page.inputValue('#br-out');
 if (!out.startsWith('[부산1호] 충북 충주 환자이송\n- 요청 시·도(요청 시간) : 충북소방본부(11:20)') || !out.includes('- 환자 인수 : ' + v)) fail('전송문: ' + out);
-await page.selectOption('#br-fmt', 'ddm');
+await page.selectOption('#coord-fmt', 'ddm');
 v = await page.inputValue('input[data-k="take"]'); if (!/37°16\.740'N 127°02\.796'E/.test(v)) fail('형식 변경 반영: ' + v);
 await page.check('input[data-etc="P-518"]'); await page.fill('#br-etc-text', '연료보급');
 out = await page.inputValue('#br-out'); if (!out.includes('- 기타 : P-518, 연료보급')) fail('기타: ' + out);
@@ -44,6 +44,7 @@ await page.fill('input[data-ck="place"]', 'abc'); await page.press('input[data-c
 await page.reload(); await page.waitForSelector('#map-off:not([hidden])'); await page.click('#sheet-tab-4');
 if ((await page.inputValue('#br-unit')) !== '' || (await page.inputValue('#br-region')) !== '') fail('새로고침하면 초기화되어야 함');
 await page.click('#sheet-tab-1'); if (!(await page.isVisible('#run'))) fail('①에서 판단 실행 보여야 함');
+await page.selectOption('#coord-fmt', 'dd');       // 상단 좌표 형식은 모든 화면이 함께 쓴다 — 십진수로 되돌림
 // ①경로 가져오기 · 판단 결과 한 줄 · 최근 브리핑 · TAF 시간표
 await page.click('#sheet-tab-1');
 await page.fill('#pt-from-coord', '37.5583, 126.7906'); await page.dispatchEvent('#pt-from-coord', 'change');

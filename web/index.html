@@ -47,7 +47,10 @@
 <main class="layout">
   <!-- 입력 -->
   <section class="panel input" aria-labelledby="h-input">
-    <h2 id="h-input">임무 입력</h2>
+    <div class="panel-head"><h2 id="h-input">임무 입력</h2>
+      <label class="fmt">좌표 형식
+        <select id="coord-fmt"><option value="dd">십진수 (37.5583, 126.7906)</option><option value="ddm">도·분 (37°33.498'N …)</option><option value="dms">도·분·초 (37°33'30"N …)</option></select>
+      </label></div>
 
     <div class="sheet-tabs" role="tablist" aria-label="입력 시트">
       <button type="button" role="tab" class="sheet-tab on" id="sheet-tab-1" data-sheet="1" aria-selected="true" aria-controls="sheet-1">① 임무 입력</button>
@@ -58,9 +61,6 @@
     <div class="sheet" id="sheet-1" role="tabpanel" aria-labelledby="sheet-tab-1">
     <label class="inline toggle"><input type="checkbox" id="coord-toggle"> 좌표 직접 입력</label>
     <label class="inline toggle"><input type="checkbox" id="map-click-on" checked> 지도 클릭으로 지점 지정</label>
-    <label class="fmt coord-only">좌표 형식
-      <select id="coord-fmt"><option value="dd">십진수 (37.5583, 126.7906)</option><option value="ddm">도·분 (37°33.498'N …)</option><option value="dms">도·분·초 (37°33'30"N …)</option></select>
-    </label>
     <div class="rowbtns">
       <button type="button" id="swap" class="ghost" title="출발지와 목적지(경유지 포함)의 순서를 거꾸로">⇅ 출발·도착 바꾸기</button>
       <select id="recent-routes" aria-label="최근 조회 경로"><option value="">최근 조회 경로 불러오기…</option></select>
@@ -128,7 +128,7 @@
       <div class="br-top">
         <label>호출부호 <input id="br-unit" type="text" aria-label="호출부호(선택)" placeholder="예: 부산1호" autocomplete="off"></label>
         <label>지역 <input id="br-region" type="text" aria-label="지역(선택)" placeholder="예: 충북 충주" autocomplete="off"></label>
-        <label>좌표 형식 <select id="br-fmt"><option value="dd">십진수</option><option value="ddm">도·분</option><option value="dms">도·분·초</option></select></label>
+        <select id="br-fmt" hidden aria-hidden="true" tabindex="-1"><option value="dd">십진수</option><option value="ddm">도·분</option><option value="dms">도·분·초</option></select>
       </div>
       <p class="br-title" id="br-title-show"></p>
       <div id="br-fields"></div>

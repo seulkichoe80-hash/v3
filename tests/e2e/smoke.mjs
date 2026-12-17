@@ -29,7 +29,9 @@ await page.waitForSelector('#map-off:not([hidden])', { timeout: 15000 }).catch((
 // 좌표 입력: 기본 숨김이지만 지도가 없으면 자동으로 켜짐 → 끄면 숨겨지고 다시 켬
 if (!(await page.isChecked('#coord-toggle'))) fail('지도 없음인데 좌표 입력이 자동으로 켜지지 않음');
 await page.uncheck('#coord-toggle');
-if (await page.isVisible('#pt-from-coord') || await page.isVisible('#coord-fmt')) fail('좌표 입력을 끄면 숨겨져야 함');
+if (await page.isVisible('#pt-from-coord')) fail('좌표 입력을 끄면 숨겨져야 함');
+for (const tab of ['#sheet-tab-1', '#places-sum', '#sheet-tab-3', '#sheet-tab-4']) { await page.click(tab); if (!(await page.isVisible('#coord-fmt'))) fail('좌표 형식 선택은 모든 탭에서 보여야 함: ' + tab); }
+await page.click('#sheet-tab-1');
 await page.check('#coord-toggle');
 if ((await page.title()) !== '재난하늘119') fail('탭 제목이 재난하늘119 아님');
 if ((await page.inputValue('#cruise')) !== '120') fail('순항속도 기본값 120 아님');
