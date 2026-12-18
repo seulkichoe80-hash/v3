@@ -1509,7 +1509,8 @@ async function cctvLoadOnce() {
     CCTV.why = anyBad || !CCTV.items.length ? why : '';
     say(CCTV.items.length ? `CCTV ${CCTV.items.length}곳` : anyBad ? 'CCTV 오류(안내 보기)' : 'CCTV 0곳', why);
     if (!CCTV.items.length) { const p = $('cctv-pop'); p.hidden = false; p.innerHTML = `<button type="button" class="ms-x" id="cctv-close" aria-label="닫기">×</button><b>${anyBad ? 'CCTV 조회 결과 안내' : '이 범위에는 CCTV가 없습니다'}</b><small style="white-space:pre-line">${esc(why)}</small>`; $('cctv-close').addEventListener('click', () => { p.hidden = true; p.innerHTML = ''; }); }
-  } catch (e) { say('CCTV 오류(안내 보기)', String(e && e.message || e)); console.error('CCTV', e); }
+  } catch (e) { CCTV.why = '화면 처리 중 오류: ' + String(e && (e.stack || e.message) || e).slice(0, 400); say('CCTV 오류(안내 보기)', CCTV.why); console.error('CCTV', e);
+    const p = $('cctv-pop'); p.hidden = false; p.innerHTML = `<button type="button" class="ms-x" id="cctv-close" aria-label="닫기">×</button><b>CCTV 조회 결과 안내</b><small style="white-space:pre-line">${esc(CCTV.why)}</small>`; $('cctv-close').addEventListener('click', () => { p.hidden = true; p.innerHTML = ''; }); }
 }
 function setupCctv() {
   const btn = $('cctv-btn'); if (!btn) return;
