@@ -1506,6 +1506,7 @@ async function cctvLoadOnce() {
     cctvClear(); cctvDots();
     const why = rs.map(({ r, d }) => `${r === 'ex' ? '고속도로' : '국도'}: ${d.ok ? (d.items.length + '곳') : '오류'}${d.note ? ' — ' + d.note : ''}`).join('\n');
     const anyBad = rs.some((x) => !x.d.ok);
+    CCTV.why = anyBad || !CCTV.items.length ? why : '';
     say(CCTV.items.length ? `CCTV ${CCTV.items.length}곳` : anyBad ? 'CCTV 오류(안내 보기)' : 'CCTV 0곳', why);
     if (!CCTV.items.length) { const p = $('cctv-pop'); p.hidden = false; p.innerHTML = `<button type="button" class="ms-x" id="cctv-close" aria-label="닫기">×</button><b>${anyBad ? 'CCTV 조회 결과 안내' : '이 범위에는 CCTV가 없습니다'}</b><small style="white-space:pre-line">${esc(why)}</small>`; $('cctv-close').addEventListener('click', () => { p.hidden = true; p.innerHTML = ''; }); }
   } catch (e) { say('CCTV 오류(안내 보기)', String(e && e.message || e)); console.error('CCTV', e); }
@@ -1513,8 +1514,13 @@ async function cctvLoadOnce() {
 function setupCctv() {
   const btn = $('cctv-btn'); if (!btn) return;
   btn.addEventListener('click', () => {
+    const pop = $('cctv-pop');
+    if (CCTV.on && CCTV.why && pop.hidden) {                    // 오류 안내 상태에서 누르면 끄지 않고 이유를 다시 보여 준다
+      pop.hidden = false; pop.innerHTML = `<button type="button" class="ms-x" id="cctv-close" aria-label="닫기">×</button><b>CCTV 조회 결과 안내</b><small style="white-space:pre-line">${esc(CCTV.why)}</small><small>끄려면 [CCTV] 버튼을 한 번 더 누르세요.</small>`;
+      $('cctv-close').addEventListener('click', () => { pop.hidden = true; pop.innerHTML = ''; }); return;
+    }
     CCTV.on = !CCTV.on; btn.classList.toggle('on', CCTV.on); btn.setAttribute('aria-pressed', CCTV.on ? 'true' : 'false');
-    if (CCTV.on) { cctvLoad(); } else { cctvStop(); cctvClear(); CCTV.items = []; $('cctv-pop').hidden = true; btn.textContent = 'CCTV'; }
+    if (CCTV.on) { cctvLoad(); } else { cctvStop(); cctvClear(); CCTV.items = []; CCTV.why = ''; $('cctv-pop').hidden = true; btn.textContent = 'CCTV'; }
   });
 }
 function cctvAttach() {                                        // 지도가 준비되면 이동·확대가 멈출 때마다 다시 조회
