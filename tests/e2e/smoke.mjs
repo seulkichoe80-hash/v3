@@ -105,6 +105,8 @@ await page.waitForFunction(() => /D2840/.test(document.querySelector('#notam-1')
 await page.click('#run');
 await page.waitForSelector('#overall[data-grade]', { timeout: 15000 }).catch(() => fail('종합 판정이 표시되지 않음'));
 const grade = await page.getAttribute('#overall', 'data-grade');
+if (!(await page.isVisible('#sky-wrap')) || !/현장 하늘 확인/.test(await page.textContent('#sky-wrap summary'))) fail('현장 하늘 확인(CCTV) 영역이 결과에 보여야 함');
+await page.click('#sky-wrap summary'); if (!/출발/.test(await page.textContent('#sky-body')) || !/목적지/.test(await page.textContent('#sky-body'))) fail('출발·목적지별 CCTV 칸');
 const notamList = await page.textContent('#notam-list');
 const report = await page.inputValue('#report-text');
 if (!['RED', 'YELLOW', 'GREEN', 'NA'].includes(grade)) fail('등급 이상: ' + grade);

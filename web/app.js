@@ -834,6 +834,7 @@ function render(r, ctx) {
   const ob = $('ops-box');                                      // 공역·NOTAM은 판정과 별도로 '주의'로 표시
   ob.hidden = !r.cautions.length; ob.dataset.grade = r.opsLevel;
   ob.innerHTML = r.cautions.length ? `<b>${r.opsLevel === 'YELLOW' ? '주의' : '확인 필요'}</b> <small>공역·NOTAM (기상 판정과 별도)</small><ul>${r.cautions.map((x) => `<li><b>${esc(x.item)}</b> ${esc(x.value)}${x.note ? `<div class="note">${esc(x.note)}</div>` : ''}</li>`).join('')}</ul>` : '';
+  skyRender(r);
   $('route-info').innerHTML = [
     ['거리', `${r.distanceKm}km / ${r.distanceNm}NM`], ['소요', `${r.durationMin}분${r.totalStayMin ? ` (체류 ${r.totalStayMin}분)` : ''}`], ['도착 예정', kstStr(r.arriveUtc)],
     ['적용 기준', `${ctx.isNight ? '야간' : '주간'}·${ctx.isSea ? '해상' : '육상'} ${r.limits.visM}m/${r.limits.ceilFt}ft`],
@@ -1528,6 +1529,45 @@ function cctvAttach() {                                        // 지도가 준�
   if (!state.kakao || !state.map || CCTV.attached) return;
   CCTV.attached = true;
   state.kakao.event.addListener(state.map, 'idle', () => { clearTimeout(CCTV.timer); CCTV.timer = setTimeout(cctvLoad, 1200); });
+}
+
+// ---------- 현장 하늘 확인: 판단에 쓴 지점(출발·경유·목적지) 가까이에 있는 CCTV를 거리순으로 모아 보여 준다(참고용) ----------
+const SKY_KM = 20, SKY_LABEL = { from: '출발', to: '목적지' };
+const SKY = { its: {} };                                       // 지점 키 → 조회한 도로 CCTV
+function skyPts() {
+  let v = 0;
+  return state.points.filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lon)).map((p) => ({ ...p, label: p.role === 'via' ? `경유 ${++v}` : SKY_LABEL[p.role] }));
+}
+function skyNear(pt, items) {
+  return items.map((c) => ({ ...c, km: distanceKm(pt, c) })).filter((c) => c.km <= SKY_KM).sort((a, b) => a.km - b.km).slice(0, 4);
+}
+function skyRender() {
+  const wrap = $('sky-wrap'), body = $('sky-body'); if (!wrap) return;
+  const pts = skyPts(); wrap.hidden = !pts.length; if (!pts.length) return;
+  const regs = state.favs.filter((p) => p.url).map((p) => ({ name: p.name, lat: p.lat, lon: p.lon, url: p.url, src: '등록 링크' }));
+  body.innerHTML = pts.map((pt, i) => {
+    const key = `${pt.lat.toFixed(3)},${pt.lon.toFixed(3)}`, its = SKY.its[key];
+    const list = skyNear(pt, [...regs, ...(its && its.items || [])]);
+    const rows = list.length ? list.map((c) => `<li><a href="${esc(c.url)}" target="_blank" rel="noopener noreferrer">${esc(c.name)} ↗</a> <small>${c.km.toFixed(1)} km · ${esc(c.src)}</small></li>`).join('')
+      : `<li><small>${its ? `반경 ${SKY_KM}km 안에 CCTV 자료없음` : `등록된 링크 중 반경 ${SKY_KM}km 안에 없음`}</small></li>`;
+    const note = its && its.err ? `<small class="warn"> · 도로 CCTV 조회 실패: ${esc(its.err)}</small>` : '';
+    return `<div class="sky-pt"><b>${esc(pt.label)}</b> <small>${esc(pt.name || '')}</small>${note}<ul>${rows}</ul>${state.cctv && !its ? `<button type="button" class="mini sky-find" data-i="${i}">도로 CCTV 찾기</button>` : ''}</div>`;
+  }).join('') + '<small class="hint">영상 화면은 새 창에서 열립니다. 하늘·시정을 눈으로 확인하는 참고용이며 기상 판정에는 쓰이지 않습니다.</small>';
+  body.querySelectorAll('.sky-find').forEach((b) => b.addEventListener('click', () => skyFind(pts[+b.dataset.i], b)));
+}
+async function skyFind(pt, btn) {
+  btn.disabled = true; btn.textContent = '조회 중…';
+  const d = 0.2, q = `minx=${(pt.lon - d).toFixed(4)}&maxx=${(pt.lon + d).toFixed(4)}&miny=${(pt.lat - d).toFixed(4)}&maxy=${(pt.lat + d).toFixed(4)}`;
+  const items = []; let err = '';
+  for (const r of ['ex', 'its']) {
+    try {
+      const x = await api(`/api/cctv?${q}&road=${r}`), j = await x.json().catch(() => ({}));
+      if (x.ok && j.ok !== false) items.push(...(j.items || []).map((c) => ({ name: c.name, lat: c.lat, lon: c.lon, url: c.url, src: r === 'ex' ? '고속도로' : '국도' })));
+      else err = j.note || j.error || `HTTP ${x.status}`;
+    } catch (e) { err = String(e && e.message || e); }
+  }
+  SKY.its[`${pt.lat.toFixed(3)},${pt.lon.toFixed(3)}`] = { items, err: items.length ? '' : err };
+  skyRender();
 }
 
 // ---------- 접근성·가이드라인 보강: Esc로 팝업 닫기, 저장 정보 지우기, 의견·오류 신고, 첫 방문 안내 ----------

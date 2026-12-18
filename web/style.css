@@ -466,3 +466,5 @@ abbr[title] { text-decoration: underline dotted; cursor: help; }
 .found-pin small { display: block; font-weight: 700; font-size: 11px; opacity: .95; }
 .panel-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; margin-bottom: 8px; } .panel-head h2 { margin: 0; } .panel-head .fmt { margin: 0; display: flex; align-items: center; gap: 6px; font-weight: 700; } .panel-head .fmt select { width: auto; padding: 5px 8px; }
 .ms-br { display: flex; gap: 6px; margin: 6px 0 2px; } .ms-br select { flex: 1; min-width: 0; padding: 3px 6px; font-size: 12.5px; } .ms-br button { flex: none; }
+.sky-pt { padding: 4px 0; border-top: 1px dashed var(--line); } .sky-pt:first-child { border-top: 0; }
+.sky-pt ul { margin: 2px 0 4px 18px; padding: 0; } .sky-pt .warn { color: #8a4b00; }
