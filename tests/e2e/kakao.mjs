@@ -113,6 +113,15 @@ await page.unroute('**/api/cctv?*'); await page.route('**/api/cctv?*', (route) =
 await page.click('#cctv-btn'); await page.waitForFunction(() => /오류\(안내 보기\)/.test(document.querySelector('#cctv-btn').textContent), null, { timeout: 5000 }).catch(async () => fail('실패 시 안내 글자: ' + await page.textContent('#cctv-btn')));
 if (!/상위 키 \[response\]/.test(await page.textContent('#cctv-pop'))) fail('실패 이유가 팝업에 보여야 함');
 await page.click('#cctv-close'); await page.click('#cctv-btn');
+// 등록한 CCTV 링크(섬·해상 등): 주요지점에 링크를 넣으면 점으로 보이고, 누르면 새 창 링크만 나온다
+await page.click('#places-sum'); await page.fill('#place-name', '가거도 CCTV'); await page.fill('#place-coord', '37.40 127.10'); await page.fill('#place-url', 'javascript:alert(1)');
+await page.click('#place-add'); await page.waitForFunction(() => /CCTV 링크/.test(document.querySelector('#place-msg').textContent), null, { timeout: 3000 }).catch(() => fail('https가 아닌 링크는 거부해야 함'));
+await page.fill('#place-url', 'https://island.example/cam1'); await page.click('#place-add'); await page.waitForFunction(() => /추가했습니다/.test(document.querySelector('#place-msg').textContent), null, { timeout: 3000 }).catch(() => fail('링크 있는 주요지점 추가'));
+await page.click('#cctv-btn');
+await page.waitForFunction(() => window.__kk.some((x) => x.name === 'CustomOverlay' && x.o.content instanceof HTMLElement && /cctv-dot reg/.test(x.o.content.className)), null, { timeout: 5000 }).catch(() => fail('등록 링크 점이 지도에 보여야 함'));
+await page.evaluate(() => window.__kk.filter((x) => x.o && x.o.content instanceof HTMLElement && /cctv-dot reg/.test(x.o.content.className)).pop().o.content.click());
+if (!/가거도 CCTV/.test(await page.textContent('#cctv-pop')) || !(await page.locator('#cctv-pop a[href="https://island.example/cam1"][target="_blank"]').count()) || await page.locator('#cctv-pop video, #cctv-pop img').count()) fail('등록 링크는 이름과 새 창 링크만');
+await page.click('#cctv-close'); await page.click('#cctv-btn');
 // 지도 우클릭 → 주소·좌표 카드와 핀(좌표 표시). 출발·목적지는 바뀌지 않는다
 await page.evaluate(() => window.__kl.rightclick({ latLng: { getLat: () => 37.5, getLng: () => 127.0 } }));
 await page.waitForFunction(() => !document.querySelector('#ms-card').hidden && /37\.5/.test(document.querySelector('#ms-dec').textContent), null, { timeout: 3000 }).catch(async () => fail('우클릭 좌표 카드: ' + await page.textContent('#ms-dec')));

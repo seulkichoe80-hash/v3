@@ -447,6 +447,7 @@ details.faroff .n { opacity: .75; }
 .cctvbtn.on { background: #0b4f8a; color: #fff; } .cctvbtn[hidden] { display: none; }
 
 .cctv-dot { width: 18px; height: 18px; padding: 0; border: 3px solid #fff; border-radius: 50%; background: #0b4f8a; cursor: pointer; box-shadow: 0 1px 4px rgba(0,0,0,.5); }
+.cctv-dot.reg { background: #b45309; }
 .cctvpop { position: absolute; left: 10px; bottom: 36px; z-index: 40; width: min(360px, calc(100% - 20px)); background: #fff; border-radius: 10px; box-shadow: 0 4px 16px rgba(0,0,0,.35); padding: 10px 12px; font-size: 13px; }
 .cctvpop[hidden] { display: none; } .cctvpop small { display: block; color: #555; margin: 2px 0 6px; } .cctvpop img, .cctvpop video { width: 100%; border-radius: 6px; background: #000; margin: 4px 0; }
 .cctvpop a { display: inline-block; margin-top: 2px; font-weight: 700; } .cctvpop .cctv-src { margin-top: 6px; font-size: 11px; }

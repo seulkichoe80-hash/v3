@@ -370,7 +370,7 @@ const PLACE_CATS = ['항공대', '병원', '헬리패드', '기타'], PLACE_PAGE
 const placeCat = (p) => (PLACE_CATS.includes(p.cat) ? p.cat : '기타');
 function placeRow(p) {
   return `<li data-id="${esc(p.id)}"><button type="button" class="pick" title="선택된 지점에 넣기">${esc(p.name)}
-      <small>${esc(formatCoord(p, fmtNow()))}${p.memo ? ' · ' + esc(p.memo) : ''}</small></button>
+      <small>${esc(formatCoord(p, fmtNow()))}${p.memo ? ' · ' + esc(p.memo) : ''}${p.url ? ' · CCTV 링크' : ''}</small></button>
       <select class="catsel" aria-label="종류 변경">${PLACE_CATS.map((c) => `<option${placeCat(p) === c ? ' selected' : ''}>${c}</option>`).join('')}</select>
       <button type="button" class="mini del">삭제</button></li>`;
 }
@@ -404,17 +404,18 @@ async function savePlace(p) {
     state.favs = [...state.favs.filter((x) => x.id !== d.place.id), d.place].sort((a, b) => (a.name < b.name ? -1 : 1));
   } else {
     if (!p.name || p.name.length > 50) throw new Error('이름은 1~50자');
+    if (p.url && (p.url.length > 300 || !/^https:\/\/[^\s<>"']+$/i.test(p.url))) throw new Error('CCTV 링크는 https://로 시작하는 300자 이내 주소');
     const rec = { ...p, id: p.id || Math.random().toString(16).slice(2, 14), savedAt: new Date().toISOString() };
     state.favs = [...state.favs.filter((x) => x.id !== rec.id), rec].sort((a, b) => (a.name < b.name ? -1 : 1)); store.set(PLACES_KEY, state.favs);
   }
-  renderPlaces();
+  renderPlaces(); if (CCTV.on) cctvLoad();
 }
 
 async function deletePlace(id) {
   if (state.placesShared) { const r = await api(`/api/places/${encodeURIComponent(id)}`, { method: 'DELETE' }); if (!r.ok) throw new Error(r.status); }
   state.favs = state.favs.filter((x) => x.id !== id);
   if (!state.placesShared) store.set(PLACES_KEY, state.favs);
-  renderPlaces();
+  renderPlaces(); if (CCTV.on) cctvLoad();
 }
 
 async function addPlaceFromForm() {
@@ -423,8 +424,8 @@ async function addPlaceFromForm() {
   if (!name) { msg.textContent = '이름을 입력하세요'; return; }
   if (c.error) { msg.textContent = '좌표: ' + c.error; return; }
   try {
-    await savePlace({ name, lat: c.lat, lon: c.lon, memo: $('place-memo').value.trim(), cat: $('place-cat').value });
-    $('place-name').value = $('place-coord').value = $('place-memo').value = ''; msg.textContent = '추가했습니다';
+    await savePlace({ name, lat: c.lat, lon: c.lon, memo: $('place-memo').value.trim(), cat: $('place-cat').value, url: $('place-url').value.trim() });
+    $('place-name').value = $('place-coord').value = $('place-memo').value = $('place-url').value = ''; msg.textContent = '추가했습니다';
   } catch (e) { msg.textContent = '추가 실패: ' + e.message; }
 }
 
@@ -445,8 +446,8 @@ function parseCsv(text) {
   return rows;
 }
 function downloadPlacesCsv() {
-  const head = ['이름', '종류', '위도', '경도', '메모'];
-  const lines = [head, ...state.favs.slice().sort((a, b) => a.name.localeCompare(b.name, 'ko')).map((p) => [p.name, placeCat(p), p.lat, p.lon, p.memo || ''])];
+  const head = ['이름', '종류', '위도', '경도', '메모', 'CCTV링크'];
+  const lines = [head, ...state.favs.slice().sort((a, b) => a.name.localeCompare(b.name, 'ko')).map((p) => [p.name, placeCat(p), p.lat, p.lon, p.memo || '', p.url || ''])];
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob(['﻿' + lines.map((r) => r.map(csvCell).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' }));
   a.download = `재난하늘119-주요지점-${new Date().toISOString().slice(0, 10)}.csv`;
@@ -459,16 +460,16 @@ async function importPlacesCsv(file) {
   const rows = parseCsv(text.replace(/^﻿/, ''));
   if (rows.length < 2) { msg.textContent = '불러올 줄이 없습니다 (첫 줄은 제목: 이름, 종류, 위도, 경도, 메모)'; return; }
   const idx = (names) => rows[0].findIndex((h) => names.includes(h.trim()));
-  const ci = { name: idx(['이름', '명칭', 'name']), cat: idx(['종류', '분류', 'cat']), lat: idx(['위도', 'lat']), lon: idx(['경도', 'lon', 'lng']), memo: idx(['메모', 'memo']) };
+  const ci = { name: idx(['이름', '명칭', 'name']), cat: idx(['종류', '분류', 'cat']), lat: idx(['위도', 'lat']), lon: idx(['경도', 'lon', 'lng']), memo: idx(['메모', 'memo']), url: idx(['CCTV링크', 'CCTV 링크', 'cctv', 'url', '링크']) };
   if (ci.name < 0 || ci.lat < 0 || ci.lon < 0) { msg.textContent = '첫 줄에 "이름, 위도, 경도" 열이 있어야 합니다 (종류·메모는 선택)'; return; }
   let added = 0, updated = 0; const errs = [];
   for (let r = 1; r < rows.length; r++) {
     const row = rows[r], name = (row[ci.name] || '').trim(), lat = parseFloat(row[ci.lat]), lon = parseFloat(row[ci.lon]);
-    const cat = ci.cat >= 0 ? (row[ci.cat] || '').trim() : '', memo = ci.memo >= 0 ? (row[ci.memo] || '').trim().slice(0, 100) : '';
+    const url = ci.url >= 0 ? (row[ci.url] || '').trim() : '', cat = ci.cat >= 0 ? (row[ci.cat] || '').trim() : '', memo = ci.memo >= 0 ? (row[ci.memo] || '').trim().slice(0, 100) : '';
     if (!name || name.length > 50 || !Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) { errs.push(`${r + 1}번째 줄`); continue; }
     const exist = state.favs.find((p) => p.name === name);
     try {
-      await savePlace({ ...(exist ? { id: exist.id } : {}), name, lat, lon, memo, cat: PLACE_CATS.includes(cat) ? cat : (exist ? placeCat(exist) : '기타') });
+      await savePlace({ ...(exist ? { id: exist.id } : {}), name, lat, lon, memo, url: ci.url >= 0 ? url : (exist ? exist.url || '' : ''), cat: PLACE_CATS.includes(cat) ? cat : (exist ? placeCat(exist) : '기타') });
       if (exist) updated++; else added++;
     } catch (e) { errs.push(`${r + 1}번째 줄(${e.message})`); }
   }
@@ -1182,7 +1183,7 @@ function setMapType(kind) {
   if (!aerial) state.map.setMapTypeId(k.MapTypeId.ROADMAP);
   for (const [id, on] of [['mt-road', !aerial], ['mt-aerial', aerial]]) { $(id).classList.toggle('on', on); $(id).setAttribute('aria-pressed', on ? 'true' : 'false'); }
   $('mt-labels').hidden = !aerial;
-  { const cb = $('cctv-btn'); if (cb) { cb.hidden = aerial || !state.cctv; if (aerial && CCTV.on) cb.click(); } }   // 항공사진 화면에서는 CCTV 버튼을 숨기고 끔
+  { const cb = $('cctv-btn'); if (cb) { cb.hidden = aerial; if (aerial && CCTV.on) cb.click(); } }   // 항공사진 화면에서는 CCTV 버튼을 숨기고 끔
   try { localStorage.setItem(MAPTYPE_KEY, kind); } catch { /* 저장 불가여도 동작 */ }
 }
 const LABELS_KEY = 'heliwx.aerialLabels';
@@ -1441,17 +1442,24 @@ function loadHls() {                                          // hls.js는 처�
   return hlsLib;
 }
 function cctvStop() { if (CCTV.hls) { try { CCTV.hls.destroy(); } catch { /* 무시 */ } CCTV.hls = null; } }
+function cctvDots() {
+  CCTV.items.forEach((c, i) => {
+    const el = document.createElement('button'); el.type = 'button'; el.className = 'cctv-dot' + (c.reg ? ' reg' : ''); el.textContent = ''; el.title = c.name; el.setAttribute('aria-label', `${c.name} CCTV`); el.dataset.i = i;
+    el.addEventListener('click', () => cctvShow(i));
+    const ov = new state.kakao.CustomOverlay({ position: new state.kakao.LatLng(c.lat, c.lon), content: el, yAnchor: 1, zIndex: 5 }); ov.setMap(state.map); CCTV.ov.push(ov);
+  });
+}
 function cctvShow(i) {
   const c = CCTV.items[i], pop = $('cctv-pop'); if (!c) return;
   cctvStop();                                                   // 동시 스트리밍 제한이 있어 한 번에 한 영상만 재생
-  const kind = cctvKind(c), u = esc(c.url);
+  const kind = c.reg ? 'link' : cctvKind(c), u = esc(c.url);
   const player = kind === 'img' ? `<img src="${u}" alt="${esc(c.name)} CCTV 화면" referrerpolicy="no-referrer">`
     : kind === 'video' || kind === 'hls' ? '<video id="cctv-video" controls autoplay muted playsinline></video>' : '';
   pop.hidden = false;
   pop.innerHTML = `<button type="button" class="ms-x" id="cctv-close" aria-label="닫기">×</button><b>${esc(c.name)}</b>
     <small>${esc(c.road || '')}${c.time ? ' · ' + esc(c.time) : ''}</small>${player}<small id="cctv-status"></small>
     <a href="${u}" target="_blank" rel="noopener noreferrer">새 창에서 영상 열기 ↗</a>
-    <small class="cctv-src">출처: 국토교통부 국가교통정보센터 · 참고용(판정에 쓰이지 않음) · 영상 주소는 24시간만 유효</small>`;
+    <small class="cctv-src">${c.reg ? '등록한 링크 · 참고용(판정에 쓰이지 않음) · 새 창에서 열립니다' : '출처: 국토교통부 국가교통정보센터 · 참고용(판정에 쓰이지 않음) · 영상 주소는 24시간만 유효'}</small>`;
   CCTV.opener = document.activeElement;
   $('cctv-close').addEventListener('click', () => { cctvStop(); pop.hidden = true; pop.innerHTML = ''; if (CCTV.opener && CCTV.opener.focus) CCTV.opener.focus(); });
   $('cctv-close').focus();
@@ -1476,10 +1484,16 @@ async function cctvLoad() {
 }
 async function cctvLoadOnce() {
   const btn = $('cctv-btn'), my = ++CCTV.seq;
-  const say = (text, tip) => { btn.textContent = text; btn.title = tip || '고속도로·국도 CCTV를 지도에 표시'; };
+  const say = (text, tip) => { btn.textContent = text; btn.title = tip || 'CCTV를 지도에 표시'; };
   try {
     const b = state.map.getBounds(), sw = b.getSouthWest(), ne = b.getNorthEast();
-    if (ne.getLng() - sw.getLng() > 3 || ne.getLat() - sw.getLat() > 3) { cctvClear(); CCTV.items = []; say('CCTV (확대 필요)', '지도를 확대하면 CCTV가 표시됩니다'); return; }
+    const regs = state.favs.filter((p) => p.url && p.lat >= sw.getLat() && p.lat <= ne.getLat() && p.lon >= sw.getLng() && p.lon <= ne.getLng()).map((p) => ({ name: p.name, lat: p.lat, lon: p.lon, url: p.url, road: '등록 링크', reg: true }));
+    const wide = ne.getLng() - sw.getLng() > 3 || ne.getLat() - sw.getLat() > 3;
+    if (!state.cctv || wide) {                                  // 도로 CCTV를 쓸 수 없거나 범위가 넓으면 등록 링크만 표시
+      cctvClear(); CCTV.items = regs; cctvDots();
+      say(regs.length ? `CCTV ${regs.length}곳` : state.cctv ? 'CCTV (확대 필요)' : 'CCTV 0곳', state.cctv ? '지도를 확대하면 도로 CCTV도 표시됩니다' : '주요지점에 CCTV 링크를 등록하면 표시됩니다');
+      return;
+    }
     say('CCTV 조회 중…');
     const q = `minx=${sw.getLng().toFixed(4)}&maxx=${ne.getLng().toFixed(4)}&miny=${sw.getLat().toFixed(4)}&maxy=${ne.getLat().toFixed(4)}`;
     const one = (r) => Promise.race([
@@ -1488,13 +1502,8 @@ async function cctvLoadOnce() {
     ]).catch((e) => ({ r, d: { ok: false, items: [], note: '조회 실패: ' + (e && e.message ? e.message : e) } }));
     const rs = []; for (const r of ['ex', 'its']) rs.push(await one(r));      // 같은 키로 동시에 요청하면 ITS가 거부해서 차례로 조회
     if (my !== CCTV.seq || !CCTV.on) return;                   // 그 사이 지도가 또 움직였거나 꺼짐
-    CCTV.items = rs.flatMap(({ r, d }) => (d.items || []).map((it) => ({ ...it, road: r === 'ex' ? '고속도로' : '국도' })));
-    cctvClear();
-    CCTV.items.forEach((c, i) => {
-      const el = document.createElement('button'); el.type = 'button'; el.className = 'cctv-dot'; el.textContent = ''; el.title = c.name; el.dataset.i = i;
-      el.addEventListener('click', () => cctvShow(i));
-      const ov = new state.kakao.CustomOverlay({ position: new state.kakao.LatLng(c.lat, c.lon), content: el, yAnchor: 1, zIndex: 5 }); ov.setMap(state.map); CCTV.ov.push(ov);
-    });
+    CCTV.items = [...regs, ...rs.flatMap(({ r, d }) => (d.items || []).map((it) => ({ ...it, road: r === 'ex' ? '고속도로' : '국도' })))];
+    cctvClear(); cctvDots();
     const why = rs.map(({ r, d }) => `${r === 'ex' ? '고속도로' : '국도'}: ${d.ok ? (d.items.length + '곳') : '오류'}${d.note ? ' — ' + d.note : ''}`).join('\n');
     const anyBad = rs.some((x) => !x.d.ok);
     say(CCTV.items.length ? `CCTV ${CCTV.items.length}곳` : anyBad ? 'CCTV 오류(안내 보기)' : 'CCTV 0곳', why);
@@ -1503,7 +1512,6 @@ async function cctvLoadOnce() {
 }
 function setupCctv() {
   const btn = $('cctv-btn'); if (!btn) return;
-  btn.hidden = !state.cctv;
   btn.addEventListener('click', () => {
     CCTV.on = !CCTV.on; btn.classList.toggle('on', CCTV.on); btn.setAttribute('aria-pressed', CCTV.on ? 'true' : 'false');
     if (CCTV.on) { cctvLoad(); } else { cctvStop(); cctvClear(); CCTV.items = []; $('cctv-pop').hidden = true; btn.textContent = 'CCTV'; }

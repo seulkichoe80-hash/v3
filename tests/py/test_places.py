@@ -22,6 +22,12 @@ class Contract:
         b = s.places_save({'id': a['id'], 'name': '가', 'lat': 37, 'lon': 127, 'cat': '헬리패드'})   # 같은 id는 갱신
         self.assertEqual([p['cat'] for p in s.places_list()], ['헬리패드']); self.assertEqual(s.places_save({'name': '나', 'lat': 37, 'lon': 127})['cat'], '')
         with self.assertRaises(ValueError): s.places_save({'name': '다', 'lat': 37, 'lon': 127, 'cat': 'x' * 11})
+    def test_cctv_url(self):
+        s = self.make()
+        self.assertEqual(s.places_save({'name': '섬', 'lat': 34, 'lon': 125, 'url': ' https://cam.example/a '})['url'], 'https://cam.example/a')
+        self.assertEqual(s.places_save({'name': '육', 'lat': 34, 'lon': 125})['url'], '')
+        for bad in ['http://cam.example', 'javascript:alert(1)', 'https://a b', 'https://x"y', 'https://' + 'a' * 300]:
+            with self.assertRaises(ValueError): s.places_save({'name': '나', 'lat': 34, 'lon': 125, 'url': bad})
     def test_validation(self):
         s = self.make()
         for bad in [{'name': '', 'lat': 37, 'lon': 127}, {'name': 'x' * 51, 'lat': 37, 'lon': 127},
